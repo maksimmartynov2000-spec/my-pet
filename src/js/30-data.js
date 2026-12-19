@@ -1,0 +1,323 @@
+// Данные: журнал на устройстве, правки с отменой, общий журнал семьи (сервер), уведомления.
+// Сначала всё пишется на устройство, потом уходит на сервер; без связи правки ждут своей очереди.
+const API = window.__api || 'https://buskoved.maksimmartynov2000.workers.dev';
+
+let DOC = Core.clean(store.get('doc', null));
+let IDX = Core.index(DOC);
+let lastU = 0;
+function bumpU() { // правки не должны получать время раньше уже записанных
+  for (const x of [DOC.pet, DOC.set]) if (x && x.u > lastU) lastU = x.u;
+  for (const k of ['cats', 'recs', 'visits']) for (const x of Object.values(DOC[k])) if (x.u > lastU) lastU = x.u;
+}
+bumpU();
+const DEV = store.get('dev', null) || (() => { const d = newId(12); store.set('dev', d); return d; })();
+const stamp = () => (lastU = Math.max(Date.now(), lastU + 1));
+const started = () => !!store.get('started', false);
+
+function commit(silent) {
+  DOC = Core.clean(DOC); // один и тот же вид записи на всех устройствах и на сервере
+  store.set('doc', DOC);
+  IDX = Core.index(DOC);
+  store.set('dirty', true);
+  Sync.soon();
+  if (!silent) refresh();
+  setBadge();
+}
+
+// ---------- правки (каждая запоминает прежнее состояние — для «Отменить») ----------
+let undoBuf = null;
+function mutate(label, fn) {
+  const snap = [];
+  const touch = (key, id) => { snap.push([key, id, DOC[key][id] ? JSON.parse(JSON.stringify(DOC[key][id])) : null]); };
+  fn(touch);
+  undoBuf = { snap };
+  commit();
+  if (label) toast(label, { undo: true });
+}
+function undoLast() {
+  if (!undoBuf) return;
+  for (const [key, id, prev] of undoBuf.snap) {
+    if (prev) DOC[key][id] = Object.assign(prev, { u: stamp() });
+    else if (DOC[key][id]) DOC[key][id] = Object.assign(DOC[key][id], { d: 1, u: stamp() });
+  }
+  undoBuf = null;
+  commit();
+}
+
+function putCat(cat, label) {
+  mutate(label, (touch) => {
+    touch('cats', cat.id);
+    DOC.cats[cat.id] = Object.assign({}, cat, { u: stamp() });
+  });
+}
+function delCat(id) {
+  mutate('Категория удалена', (touch) => {
+    touch('cats', id);
+    DOC.cats[id] = Object.assign({}, DOC.cats[id], { d: 1, u: stamp() });
+  });
+}
+function putRec(rec, label) {
+  mutate(label, (touch) => {
+    // Срок был закреплён на день не позже этой отметки, а прошлая отметка — в тот же день: закрепление выполнено, снять его,
+    // иначе дело осталось бы «на сегодня» (последняя отметка по дате та же).
+    const cat = DOC.cats[rec.cat], isNew = !DOC.recs[rec.id] || DOC.recs[rec.id].d;
+    if (isNew && !rec.slot && cat && cat.nx && cat.nx.for === rec.date && cat.nx.date <= rec.date) {
+      touch('cats', cat.id);
+      const c = Object.assign({}, cat, { u: stamp() });
+      delete c.nx;
+      DOC.cats[cat.id] = c;
+    }
+    touch('recs', rec.id);
+    DOC.recs[rec.id] = Object.assign({}, rec, { u: stamp() });
+  });
+}
+function delRec(id, label) {
+  mutate(label === undefined ? 'Запись удалена' : label, (touch) => {
+    touch('recs', id);
+    DOC.recs[id] = Object.assign({}, DOC.recs[id], { d: 1, u: stamp() });
+  });
+}
+function putVisit(v, label) {
+  mutate(label, (touch) => {
+    touch('visits', v.id);
+    DOC.visits[v.id] = Object.assign({}, v, { u: stamp() });
+  });
+}
+function delVisit(id) {
+  mutate('Визит удалён', (touch) => {
+    touch('visits', id);
+    DOC.visits[id] = Object.assign({}, DOC.visits[id], { d: 1, u: stamp() });
+  });
+}
+function setPet(patch) {
+  DOC.pet = Object.assign({}, DOC.pet, patch, { u: stamp() });
+  if (!DOC.set.tz) DOC.set = { tz: deviceTz(), u: stamp() };
+  commit();
+}
+function setTz(tz) {
+  DOC.set = { tz, u: stamp() };
+  commit();
+}
+
+// Отметить «сделано»: обычная категория — запись на день, курс — запись на приём (slot).
+function markDone(catId, date, extra) {
+  const cat = DOC.cats[catId];
+  if (!cat) return null;
+  const today = todayStr();
+  const rec = Object.assign({ id: newId(), cat: catId, date: date || today, time: (date || today) === today ? nowTime() : '', what: cat.what || '', dose: cat.dose || '', note: '' }, extra || {});
+  putRec(rec, (rec.skip ? 'Пропущено: ' : 'Отмечено: ') + cat.name);
+  return rec;
+}
+function toggleDose(catId, slot) {
+  const taken = (IDX.slots[catId] || {})[slot];
+  if (taken) { delRec(taken.id, null); return false; }
+  const cat = DOC.cats[catId];
+  putRec({ id: newId(), cat: catId, date: slot.slice(0, 10), time: nowTime(), what: cat.what || '', dose: cat.dose || '', note: '', slot }, null);
+  return true;
+}
+function moveDue(catId, date) {
+  const cat = DOC.cats[catId];
+  if (!cat) return;
+  putCat(Object.assign({}, cat, { nx: { date, for: IDX.last[catId] || '' } }), 'Перенесено на ' + Core.dateText(date, todayStr()));
+}
+
+// ---------- цифра на значке приложения ----------
+function setBadge() {
+  try {
+    if (!navigator.setAppBadge) return;
+    const n = started() ? Core.badge(DOC, todayStr()) : 0;
+    if (n > 0) navigator.setAppBadge(n).catch(() => {}); else navigator.clearAppBadge().catch(() => {});
+  } catch (e) { /* значок не поддерживается */ }
+}
+
+// ---------- сервер ----------
+const CODE_ABC = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+const codeNorm = (s) => String(s || '').toUpperCase().split('').filter((c) => CODE_ABC.includes(c)).join('').slice(0, 12);
+const codeView = (c) => (c ? c.slice(0, 4) + '-' + c.slice(4, 8) + '-' + c.slice(8, 12) : '');
+const famCode = () => store.get('fam', '');
+
+async function api(path, body, code, method) {
+  const ctl = typeof AbortController === 'function' ? new AbortController() : null;
+  const tm = setTimeout(() => ctl && ctl.abort(), 15000);
+  try {
+    const headers = {};
+    if (body) headers['Content-Type'] = 'application/json';
+    const c = code === undefined ? famCode() : code;
+    if (c) headers.Authorization = 'Bearer ' + c;
+    const r = await fetch(API + path, { method: method || 'POST', headers, body: body ? JSON.stringify(body) : undefined, signal: ctl ? ctl.signal : undefined, cache: 'no-store' });
+    let data = null;
+    try { data = await r.json(); } catch (e) { /* пустой ответ */ }
+    return { ok: r.ok, status: r.status, data: data || {} };
+  } catch (e) {
+    return { ok: false, status: 0, data: {} };
+  } finally { clearTimeout(tm); }
+}
+
+const Sync = {
+  state: 'idle', // idle | busy
+  ok: null,      // true — последний обмен удался, false — нет связи, null — ещё не пробовали
+  at: 0,
+  timer: 0,
+  again: false,
+  loops: 0,
+  soon() {
+    if (!famCode()) return;
+    clearTimeout(Sync.timer);
+    Sync.timer = setTimeout(() => Sync.run(), 1500);
+  },
+  async run() {
+    if (!famCode()) return false;
+    if (Sync.state === 'busy') { Sync.again = true; return false; }
+    if (navigator.onLine === false) { Sync.ok = false; return false; }
+    Sync.state = 'busy';
+    const dirty = !!store.get('dirty', false);
+    const sentAt = lastU;
+    let sentAt2 = sentAt;
+    const res = await api('/v1/sync', { rev: store.get('rev', ''), doc: dirty ? DOC : undefined });
+    Sync.state = 'idle';
+    let changed = false;
+    if (res.ok) {
+      Sync.ok = true; Sync.at = Date.now();
+      if (res.data.doc) {
+        const remote = Core.clean(res.data.doc);
+        const before = Core.canon(DOC);
+        const merged = Core.merge(DOC, remote);
+        const after = Core.canon(merged);
+        if (after !== before) {
+          const mine = lastU;
+          DOC = merged; IDX = Core.index(DOC); store.set('doc', DOC); changed = true;
+          bumpU();
+          if (lastU !== mine && mine === sentAt) sentAt2 = lastU;
+        }
+        // сервер знает не всё, что есть у нас, — отправим ещё раз
+        store.set('dirty', after !== Core.canon(remote));
+      } else if (lastU === sentAt) store.set('dirty', false);
+      if (res.data.rev) store.set('rev', res.data.rev);
+      if (lastU !== sentAt2) store.set('dirty', true); // пока шёл обмен, здесь что-то изменили
+      // повторяем, пока сервер не узнает всё; но не бесконечно — вдруг что-то не сходится
+      if (store.get('dirty', false) && (lastU !== sentAt2 || ++Sync.loops < 4)) Sync.again = true;
+      if (!store.get('dirty', false)) Sync.loops = 0;
+    } else {
+      Sync.ok = res.status === 404 ? null : false;
+      if (res.status === 404) Sync.lost = true; // такого кода на сервере нет
+    }
+    if (changed) { refresh(true); setBadge(); }
+    if (Sync.again) { Sync.again = false; Sync.soon(); }
+    return res.ok;
+  },
+  // Создать общий журнал (код семьи). Нужен и для уведомлений: сервер считает напоминания по журналу.
+  async create() {
+    if (famCode()) return true;
+    const res = await api('/v1/new', { dev: DEV }, '');
+    if (!res.ok || !res.data.code) return false;
+    store.set('fam', res.data.code); store.set('rev', ''); store.set('dirty', true);
+    await Sync.run();
+    return true;
+  },
+  // Подключиться к журналу по коду. → 'ok' | 'none' (кода нет) | 'net' (нет связи)
+  async join(code, replace) {
+    const res = await api('/v1/sync', { rev: '' }, code);
+    if (res.status === 404 || res.status === 401) return 'none';
+    if (!res.ok || !res.data.doc) return 'net';
+    const remote = Core.clean(res.data.doc);
+    if (remote.pet.name) { DOC.pet.u = 0; DOC.set.u = 0; } // кличка и пояс — из общего журнала
+    DOC = replace ? remote : Core.merge(DOC, remote);
+    IDX = Core.index(DOC); bumpU();
+    store.set('doc', DOC); store.set('fam', code); store.set('rev', res.data.rev || ''); store.set('started', true);
+    store.set('dirty', !replace);
+    Sync.ok = true; Sync.at = Date.now(); Sync.lost = false;
+    if (!replace) Sync.soon();
+    setBadge();
+    return 'ok';
+  },
+};
+
+// ---------- уведомления на этом телефоне ----------
+const Push = {
+  supported: () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window,
+  on: () => !!(store.get('push', null) || {}).on && Push.supported() && Notification.permission === 'granted',
+  // → 'ok' | 'home' (сначала на экран «Домой») | 'nosupport' | 'denied' | 'net'
+  async enable() {
+    if (!Push.supported()) return IS_IOS && !IS_STANDALONE() ? 'home' : 'nosupport';
+    let perm = Notification.permission;
+    if (perm === 'default') { try { perm = await Notification.requestPermission(); } catch (e) { perm = 'denied'; } }
+    if (perm !== 'granted') return 'denied';
+    if (!(await Sync.create())) return 'net';
+    try {
+      const key = await api('/v1/push/key', null, undefined, 'GET');
+      if (!key.ok || !key.data.key) return 'net';
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64uToBytes(key.data.key) });
+      const res = await api('/v1/push/sub', { sub: sub.toJSON(), dev: DEV });
+      if (!res.ok) return 'net';
+      store.set('push', { on: true, ep: sub.endpoint });
+      return 'ok';
+    } catch (e) { return 'net'; }
+  },
+  async disable() {
+    const st = store.get('push', null) || {};
+    store.set('push', { on: false });
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      const ep = (sub && sub.endpoint) || st.ep;
+      if (sub) await sub.unsubscribe();
+      if (ep) await api('/v1/push/unsub', { endpoint: ep, dev: DEV });
+    } catch (e) { /* подписки уже нет */ }
+  },
+  async test() {
+    const st = store.get('push', null) || {};
+    const res = await api('/v1/push/test', { endpoint: st.ep, dev: DEV });
+    return res.ok;
+  },
+  // При запуске: подписка могла смениться (iOS иногда выдаёт новую) — сообщим серверу.
+  async refresh() {
+    if (!Push.on() || !famCode()) return;
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      const sub = await reg.pushManager.getSubscription();
+      const st = store.get('push', null) || {};
+      if (!sub) { store.set('push', { on: false }); refresh(true); return; }
+      if (sub.endpoint !== st.ep || Date.now() - (st.at || 0) > 7 * 864e5) {
+        const res = await api('/v1/push/sub', { sub: sub.toJSON(), dev: DEV, old: st.ep });
+        if (res.ok) store.set('push', { on: true, ep: sub.endpoint, at: Date.now() });
+      }
+    } catch (e) { /* попробуем в следующий раз */ }
+  },
+};
+function b64uToBytes(s) {
+  const b = atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4));
+  const out = new Uint8Array(b.length);
+  for (let i = 0; i < b.length; i++) out[i] = b.charCodeAt(i);
+  return out;
+}
+
+// ---------- копия в файл и обратно ----------
+function exportFile() {
+  const name = 'buskoved-' + todayStr() + '.json';
+  const text = JSON.stringify({ app: 'buskoved', v: 1, saved: new Date().toISOString(), doc: DOC });
+  const blob = new Blob([text], { type: 'application/json' });
+  const file = typeof File === 'function' ? new File([blob], name, { type: 'application/json' }) : null;
+  if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: 'Buskoved — копия данных' }).catch(() => {});
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function parseBackup(text) {
+  try {
+    const j = JSON.parse(text);
+    if (!j || j.app !== 'buskoved' || !j.doc) return null;
+    return Core.clean(j.doc);
+  } catch (e) { return null; }
+}
+function importDoc(doc) { // объединяет: ничего из текущего журнала не пропадает
+  store.set('backup', { at: Date.now(), doc: DOC });
+  DOC = Core.merge(DOC, doc);
+  bumpU();
+  commit();
+}

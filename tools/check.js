@@ -1,84 +1,518 @@
-// Проверка шаблона: вид на ширине 393 (iPhone 15) и 744 (iPad mini), светлая и тёмная тема, и самообновление.
-// Запуск: node tools/check.js   (нужен Playwright; скриншоты — в .work/)
+// Проверка приложения в настоящем браузере (Chromium, Playwright). Запуск: node tools/check.js   (quick — без iPad и заставки по времени)
+// Сервер приложения подменяется местным: та же логика (server/app.js), хранилище — в памяти. Скриншоты — в .work/check/.
+//  • вид на iPhone 15 (393×852), маленьком экране (320×568), Android (360×640), iPad стоя и лёжа: все экраны и окна —
+//    нет прокрутки вбок, ничего не вылезает за экран, кнопки не меньше 44 px, поля ввода не мельче 16 px, нет ошибок;
+//  • сценарии касаниями: знакомство, категория из готовых, отметка и отмена, курс с приёмами, визит, календарь,
+//    история, правка и удаление записи, перенос срока, удаление категории, питомец, копия в файл и обратно, перезагрузка;
+//  • два телефона: код семьи, подключение по коду, обмен правками, работа без связи, неверный код;
+//  • напоминания: что видит человек, когда они недоступны (iPhone без экрана «Домой», запрет в настройках);
+//  • заставка: все размеры экрана, касание до 5-й секунды не действует, после — закрывает, сама — через 10 с,
+//    «уменьшение движения», нет после самообновления;
+//  • самообновление и открытие без интернета.
 const { chromium } = require('playwright');
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { pathToFileURL } = require('url');
 
 const ROOT = path.resolve(__dirname, '..');
-const WORK = path.join(ROOT, '.work');
-fs.mkdirSync(WORK, { recursive: true });
-
-// копия сайта во временной папке: в ней меняем метку, чтобы изобразить «вышла новая версия»
-const SITE = path.join(WORK, 'site');
+const OUT = path.join(ROOT, '.work', 'check');
+const SITE = path.join(ROOT, '.work', 'site');
+const QUICK = process.argv.includes('quick');
+fs.mkdirSync(OUT, { recursive: true });
 fs.mkdirSync(SITE, { recursive: true });
 const SRC = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
-const put = (build) => fs.writeFileSync(path.join(SITE, 'index.html'), SRC.replace(/(name="app-build" content=")[^"]*/, '$1' + build));
+const put = (build, ver) => fs.writeFileSync(path.join(SITE, 'index.html'), SRC.replace(/(name="app-build" content=")[^"]*/, '$1' + build).replace(/(name="app-version" content=")[^"]*/, '$1' + (ver || '1')));
+for (const f of ['sw.js', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png']) fs.copyFileSync(path.join(ROOT, f), path.join(SITE, f));
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
-const server = http.createServer((req, res) => {
-  const p = path.join(SITE, decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html'));
-  if (!p.startsWith(SITE) || !fs.existsSync(p)) { res.writeHead(404); res.end(); return; }
-  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  res.end(fs.readFileSync(p));
-});
+let fails = 0, count = 0;
+const ok = (cond, what) => { count++; if (!cond) { fails++; console.log('  ✗ ' + what); } return cond; };
+const SIZES = [['iphone15', 393, 852], ['small', 320, 568], ['android', 360, 640], ['ipad', 834, 1194], ['ipad-land', 1194, 834]];
+const NOW = new Date('2026-12-19T10:30:00+08:00');
 
-let fails = 0;
-const ok = (cond, what) => { console.log((cond ? '  ✓ ' : '  ✗ ') + what); if (!cond) fails++; };
+// вымышленный журнал для снимков
+function demo() {
+  const u = 1;
+  const cat = (id, name, icon, color, sch, extra) => Object.assign({ id, name, icon, color, what: '', dose: '', sch, rem: { on: true, days: [0, 1], time: '10:00', rep: true }, o: +id.slice(-2), u }, extra || {});
+  const rec = (id, c, date, time, extra) => Object.assign({ id, cat: c, date, time: time || '', what: '', dose: '', note: '', u }, extra || {});
+  const doc = { v: 1, pet: { name: 'Барсик', birth: '2023-04-12', note: '', u }, set: { tz: 'Asia/Makassar', u }, cats: {}, recs: {}, visits: {} };
+  for (const c of [
+    cat('cat01', 'Прививка', 'syringe', 'blue', { t: 'every', n: 1, unit: 'y', from: 'done', start: '2026-12-28' }, { what: 'Комплексная', dose: '1 доза' }),
+    cat('cat02', 'От глистов', 'worm', 'peach', { t: 'every', n: 3, unit: 'm', from: 'done', start: '2026-12-16' }, { what: 'Таблетка', dose: '1 шт.' }),
+    cat('cat03', 'От блох и клещей', 'tick', 'mint', { t: 'every', n: 1, unit: 'm', from: 'done', start: '2026-12-19' }, { what: 'Капли на холку' }),
+    cat('cat04', 'Лекарство', 'pill', 'pink', { t: 'course', start: '2026-12-17', days: 7, times: ['09:00', '21:00'] }, { what: 'Антибиотик', dose: '½ таблетки' }),
+    cat('cat05', 'Мытьё', 'bath', 'blue', { t: 'none' }),
+    cat('cat06', 'Когти', 'claw', 'lilac', { t: 'every', n: 3, unit: 'w', from: 'done', start: '2026-12-05' }),
+    cat('cat07', 'Вычёсывание', 'comb', 'yellow', { t: 'every', n: 1, unit: 'w', from: 'done', start: '2026-12-14' }),
+    cat('cat08', 'Уши', 'ear', 'coral', { t: 'none' }),
+  ]) doc.cats[c.id] = c;
+  for (const r of [
+    rec('rec0001', 'cat06', '2026-12-05', '18:20'), rec('rec0002', 'cat07', '2026-12-14', '19:00'), rec('rec0003', 'cat07', '2026-12-07', '19:10'),
+    rec('rec0004', 'cat05', '2026-11-28', '12:00', { note: 'Новый шампунь, перенёс спокойно' }), rec('rec0005', 'cat03', '2026-11-19', '09:30', { what: 'Капли на холку' }),
+    rec('rec0006', 'cat04', '2026-12-17', '09:05', { slot: '2026-12-17T09:00' }), rec('rec0007', 'cat04', '2026-12-17', '21:10', { slot: '2026-12-17T21:00' }),
+    rec('rec0008', 'cat04', '2026-12-18', '09:02', { slot: '2026-12-18T09:00' }), rec('rec0009', 'cat04', '2026-12-18', '21:00', { slot: '2026-12-18T21:00' }),
+    rec('rec0010', 'cat04', '2026-12-19', '09:01', { slot: '2026-12-19T09:00' }), rec('rec0011', 'cat08', '2026-12-19', '08:40'),
+    rec('rec0012', 'cat01', '2025-12-28', '11:00', { what: 'Комплексная', dose: '1 доза' }), rec('rec0013', 'cat02', '2026-09-16', '10:00', { what: 'Таблетка', dose: '1 шт.' }),
+  ]) doc.recs[r.id] = r;
+  doc.visits.vis001 = { id: 'vis001', date: '2026-12-23', time: '15:30', clinic: 'Клиника «Лапа»', reason: 'Осмотр перед прививкой', notes: '', rem: { on: true, days: [0, 1], time: '10:00', rep: false }, u };
+  doc.visits.vis002 = { id: 'vis002', date: '2026-11-10', time: '12:00', clinic: 'Клиника «Лапа»', reason: 'Чихает', notes: 'Назначили курс, контроль через месяц', rem: { on: false, days: [0], time: '10:00', rep: false }, u };
+  return doc;
+}
 
 (async () => {
-  await new Promise((r) => server.listen(0, '127.0.0.1', r));
-  const url = `http://127.0.0.1:${server.address().port}/`;
-  const browser = await chromium.launch();
-
-  console.log('Вид:');
+  // ----- местный сервер приложения: настоящая логика, хранилище в памяти -----
+  const { handle } = await import(pathToFileURL(path.join(ROOT, 'server', 'app.js')).href);
+  const kvMap = new Map();
+  const kv = { get: async (k) => (kvMap.has(k) ? kvMap.get(k) : null), put: async (k, v) => { kvMap.set(k, String(v)); }, delete: async (k) => { kvMap.delete(k); } };
+  let apiDown = false;
+  const api = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const c of req) chunks.push(c);
+    if (apiDown) { req.socket.destroy(); return; }
+    const r = await handle(new Request('http://api.test' + req.url, { method: req.method, headers: req.headers, body: ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? undefined : Buffer.concat(chunks) }), kv, Date.now(), async () => new Response(null, { status: 201 }), () => {});
+    const headers = Object.fromEntries(r.headers);
+    headers['access-control-allow-origin'] = req.headers.origin || '*';
+    res.writeHead(r.status, headers);
+    res.end(Buffer.from(await r.arrayBuffer()));
+  });
+  const site = http.createServer((req, res) => {
+    const name = decodeURIComponent(req.url.split('?')[0]).replace(/\/$/, '/index.html');
+    const p = path.join(SITE, name);
+    if (!p.startsWith(SITE) || !fs.existsSync(p)) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(p)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    res.end(fs.readFileSync(p));
+  });
+  await new Promise((r) => api.listen(0, '127.0.0.1', r));
+  await new Promise((r) => site.listen(0, '127.0.0.1', r));
+  const API = `http://127.0.0.1:${api.address().port}`, URL0 = `http://127.0.0.1:${site.address().port}/`;
   put('2026-01-01·aaaaaaaa');
-  for (const [name, w, h] of [['iphone15', 393, 852], ['ipadmini', 744, 1133], ['ipadmini-land', 1133, 744]]) {
-    for (const scheme of ['light', 'dark']) {
-      const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, deviceScaleFactor: 1, hasTouch: true });
-      const page = await ctx.newPage();
-      const errs = [];
-      page.on('pageerror', (e) => errs.push(String(e)));
-      await page.goto(url);
-      await page.waitForTimeout(300);
-      const sw = await page.evaluate(() => document.documentElement.scrollWidth);
-      const small = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((el) => el.offsetParent && el.childNodes.length && parseFloat(getComputedStyle(el).fontSize) < 15).length);
-      ok(sw <= w, `${name} ${scheme}: нет прокрутки вбок (${sw} ≤ ${w})`);
-      ok(small === 0, `${name} ${scheme}: нет текста мельче 15px`);
-      ok(errs.length === 0, `${name} ${scheme}: без ошибок JS ${errs.join('; ')}`);
-      await page.screenshot({ path: path.join(WORK, `${name}-${scheme}.png`), fullPage: true });
-      await ctx.close();
-    }
+
+  const browser = await chromium.launch();
+  const errors = [];
+  // o: {w, h, doc (журнал заранее), splash, sw, clock, reduced, ua}
+  async function open(o) {
+    const ctx = await browser.newContext({ viewport: { width: o.w || 393, height: o.h || 852 }, deviceScaleFactor: o.dpr || 1, hasTouch: true, isMobile: (o.w || 393) < 700, colorScheme: 'dark', locale: 'ru-RU', timezoneId: 'Asia/Makassar', reducedMotion: o.reduced ? 'reduce' : 'no-preference', userAgent: o.ua, acceptDownloads: true, serviceWorkers: o.sw ? 'allow' : 'block' });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text()); });
+    if (o.clock) await page.clock.install({ time: NOW });
+    await page.addInitScript(([api, doc, splash, sw]) => {
+      window.__api = api;
+      if (!splash) window.__noSplash = true;
+      if (!sw) window.__noSw = true;
+      if (doc && !localStorage.getItem('bkv:started')) { localStorage.setItem('bkv:doc', JSON.stringify(doc)); localStorage.setItem('bkv:started', 'true'); }
+    }, [API, o.doc || null, !!o.splash, !!o.sw]);
+    await page.goto(URL0 + (o.query || ''));
+    await page.waitForTimeout(o.splash ? 50 : 250);
+    return { ctx, page };
+  }
+  const tap = async (page, sel, wait) => { await page.locator(sel).first().click(); await page.waitForTimeout(wait === undefined ? 420 : wait); };
+  const text = (page, sel) => page.locator(sel).first().innerText();
+  const has = async (page, sel, t) => (await page.locator(sel).filter({ hasText: t }).count()) > 0;
+  const tab = (page, id) => tap(page, `#tabs [data-a="tab"][data-id="${id}"]`, 250);
+  const closeAll = async (page) => { for (let i = 0; i < 4 && (await page.locator('.sheet-wrap.on').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(380); } };
+
+  // что не так с видом: прокрутка вбок, вылезло за экран, мелкие кнопки и поля
+  async function audit(page, label) {
+    const r = await page.evaluate(() => {
+      const W = window.innerWidth, H = window.innerHeight, out = [];
+      if (document.documentElement.scrollWidth > W + 1) out.push('прокрутка вбок ' + document.documentElement.scrollWidth);
+      const top = document.querySelector('.sheet-wrap.on:last-child') || document.body;
+      const vis = (el) => { const s = getComputedStyle(el); return el.getClientRects().length && s.visibility !== 'hidden' && s.display !== 'none'; };
+      for (const el of top.querySelectorAll('button, [role="button"], input, select, textarea, h1, h2, h3, b, span, p')) {
+        if (!vis(el) || el.closest('.hscroll')) continue;
+        const b = el.getBoundingClientRect();
+        if (b.width === 0 || b.height === 0) continue;
+        if (b.left < -1 || b.right > W + 1) out.push('за краем: ' + (el.className || el.tagName) + ' «' + (el.textContent || '').trim().slice(0, 24) + '» ' + Math.round(b.left) + '…' + Math.round(b.right));
+      }
+      for (const el of top.querySelectorAll('.btn, .tab, .tab-plus, .go, .chip, .row, .sheet-x, .top-btn, .wd, .gcat, .seg button, .task, .pet-card, .pick:not(.rm)')) {
+        if (!vis(el)) continue;
+        const b = el.getBoundingClientRect();
+        if (b.height < (el.matches('.pick') ? 40 : 43.5)) out.push('низкая кнопка ' + Math.round(b.height) + ': ' + el.className + ' «' + (el.textContent || '').trim().slice(0, 20) + '»');
+      }
+      for (const el of top.querySelectorAll('input:not([type="checkbox"]), textarea, select')) {
+        if (vis(el) && parseFloat(getComputedStyle(el).fontSize) < 16) out.push('мелкое поле ' + (el.dataset.f || ''));
+      }
+      for (const el of top.querySelectorAll('h1, h2, h3, b, span, p, button, label, small, div')) {
+        if (!vis(el) || el.closest('.tab')) continue;
+        const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        if (own && parseFloat(getComputedStyle(el).fontSize) < 12) out.push('мелкий текст «' + el.textContent.trim().slice(0, 20) + '»');
+      }
+      // текст не должен обрезаться внутри кнопок нижнего меню и плиток
+      for (const el of document.querySelectorAll('.tab span, .btn.tile, .seg button')) {
+        if (vis(el) && el.scrollWidth > el.clientWidth + 1) out.push('не помещается «' + el.textContent.trim() + '»');
+      }
+      return out;
+    });
+    ok(r.length === 0, label + ': ' + [...new Set(r)].slice(0, 6).join('; '));
+  }
+  const shot = (page, name, full) => page.screenshot({ path: path.join(OUT, name + '.png'), fullPage: !!full });
+
+  // ================= вид =================
+  console.log('Вид на разных экранах:');
+  for (const [name, w, h] of QUICK ? SIZES.slice(0, 2) : SIZES) {
+    const { ctx, page } = await open({ w, h, doc: demo(), clock: true, dpr: name === 'iphone15' ? 2 : 1 });
+    await audit(page, name + ' «Сегодня»'); await shot(page, name + '-today'); await shot(page, name + '-today-full', true);
+    await tab(page, 'cal'); await audit(page, name + ' «Календарь»'); await shot(page, name + '-cal'); await shot(page, name + '-cal-full', true);
+    ok(await page.locator('.cd').count() >= 35 && await page.locator('.cd.now').count() === 1 && await page.locator('.cd.plan').count() >= 5, name + ': в календаре месяц, сегодня и запланированные дни');
+    await tap(page, '.cd[data-d="2026-12-23"]'); ok(await has(page, '.cal-day', 'Визит к ветеринару'), name + ': день в календаре показывает визит');
+    await tab(page, 'hist'); await audit(page, name + ' «История»'); await shot(page, name + '-hist', true);
+    await tab(page, 'set'); await audit(page, name + ' «Настройки»'); await shot(page, name + '-set', true);
+    await tab(page, 'today');
+    await tap(page, '.task[data-id="cat02"]'); await audit(page, name + ' окно категории'); await shot(page, name + '-cat');
+    await tap(page, '.sheet-wrap.on [data-a="cat-edit"]'); await audit(page, name + ' редактор категории'); await shot(page, name + '-catedit');
+    await tap(page, '.sheet-wrap.on:last-child .badge.lg'); await audit(page, name + ' выбор значка'); await shot(page, name + '-icons');
+    await tap(page, '.sheet-wrap.on:last-child [data-a="set-icon"][data-v="worm"]', 200);
+    await page.locator('.sheet-wrap.on:last-child .sheet-b').evaluate((el) => { el.scrollTop = el.scrollHeight; }); await page.waitForTimeout(150);
+    await audit(page, name + ' редактор категории, низ'); await shot(page, name + '-catedit2');
+    await closeAll(page);
+    await tap(page, '.task[data-id="cat04"]'); await audit(page, name + ' окно курса'); await shot(page, name + '-course');
+    await tap(page, '.sheet-wrap.on [data-a="cat-edit"]');
+    await page.locator('.sheet-wrap.on:last-child .sheet-b').evaluate((el) => { el.scrollTop = el.scrollHeight; }); await page.waitForTimeout(150);
+    await audit(page, name + ' редактор курса'); await shot(page, name + '-courseedit');
+    await closeAll(page);
+    await tap(page, '.tab-plus'); await audit(page, name + ' «Добавить»'); await shot(page, name + '-add');
+    await tap(page, '.sheet-wrap.on [data-a="add-visit"]'); await audit(page, name + ' визит'); await shot(page, name + '-visit');
+    await closeAll(page);
+    await tap(page, '.sheet-wrap, .rows [data-a="rec"]'); await audit(page, name + ' запись'); await shot(page, name + '-rec');
+    await closeAll(page);
+    await tap(page, '[data-a="pet"]'); await audit(page, name + ' питомец'); await shot(page, name + '-pet');
+    await closeAll(page);
+    await tab(page, 'set'); await tap(page, '[data-a="share"]'); await audit(page, name + ' журнал на двоих'); await shot(page, name + '-share');
+    await closeAll(page);
+    await ctx.close();
+    const e = await open({ w, h, clock: true });
+    await audit(e.page, name + ' знакомство'); await shot(e.page, name + '-intro');
+    await e.page.fill('.intro input', 'Барсик'); await tap(e.page, '[data-a="intro-go"]');
+    await audit(e.page, name + ' пустой «Сегодня»'); await shot(e.page, name + '-empty', true);
+    await tab(e.page, 'hist'); await audit(e.page, name + ' пустая «История»'); await shot(e.page, name + '-hist-empty');
+    await tab(e.page, 'cal'); await audit(e.page, name + ' пустой «Календарь»');
+    await e.ctx.close();
   }
 
+  // ================= сценарии =================
+  console.log('Сценарии:');
+  {
+    const { ctx, page } = await open({});
+    const today = await page.evaluate(() => todayStr());
+    ok(await page.locator('.intro').count() === 1 && await page.locator('#tabs').isHidden(), 'первый запуск — знакомство, нижнего меню нет');
+    await page.fill('.intro input', 'Барсик');
+    await tap(page, '[data-a="intro-go"]');
+    ok(await has(page, '.empty', 'Начнём с первой категории') && await page.locator('#tabs').isVisible(), 'после знакомства — «Сегодня» с готовыми названиями');
+    ok(await page.evaluate(() => DOC.pet.name === 'Барсик' && DOC.set.tz === 'Asia/Makassar'), 'кличка и часовой пояс записаны');
+
+    await tap(page, '.empty .chip:has-text("От глистов")');
+    ok(await page.inputValue('.sheet-wrap.on [data-f="name"]') === 'От глистов' && await page.inputValue('.sheet-wrap.on [data-f="n"]') === '3', 'готовая категория открывается в редакторе с подставленным графиком');
+    await page.fill('.sheet-wrap.on [data-f="what"]', 'Таблетка');
+    await tap(page, '[data-a="cat-save"]');
+    ok(await has(page, '.tasks .task', 'От глистов') && await has(page, '.hero', 'Осталось 1 дело'), 'новая категория со сроком сегодня — в «Нужно сделать»');
+    ok(await page.evaluate(() => { const c = Core.cats(DOC)[0]; return c.rem.on && c.rem.days.join() === '0,1' && c.sch.t === 'every' && c.sch.unit === 'm'; }), 'категория записана с расписанием и напоминанием');
+
+    await tap(page, '.task .go', 700);
+    ok(await has(page, '#toast.on', 'Отмечено: От глистов') && await has(page, '.hero', 'Всё сделано'), 'галочка — «Отмечено», итог дня «Всё сделано»');
+    const due3 = await page.evaluate(() => Core.dateText(Core.addMonths(todayStr(), 3), todayStr()));
+    ok(await has(page, 'section:has-text("Впереди") .row', due3), 'следующий срок — через 3 месяца (' + due3 + ')');
+    ok(await has(page, 'section:has-text("Сделано сегодня") .row', 'От глистов'), 'отметка видна в «Сделано сегодня»');
+    await tap(page, '#toast [data-a="undo"]');
+    ok(await has(page, '.tasks .task', 'От глистов') && await page.evaluate(() => Core.alive(DOC.recs).length === 0), '«Отменить» возвращает дело обратно');
+    await tap(page, '.task .go', 700);
+
+    // курс
+    await tap(page, '.tab-plus'); await tap(page, '[data-a="add-cat"]');
+    await page.fill('.sheet-wrap.on [data-f="name"]', 'Лекарство');
+    await tap(page, '.sheet-wrap.on .seg [data-v="course"]', 200);
+    await page.fill('.sheet-wrap.on [data-f="days"]', '5');
+    await tap(page, '[data-a="time-add"]', 200);
+    ok(await page.locator('.sheet-wrap.on .pick.rm').count() === 2, 'в курсе можно добавить второе время приёма');
+    await tap(page, '[data-a="cat-save"]');
+    ok(await page.locator('.tasks .task .time').count() === 2, 'приёмы курса на сегодня — в «Нужно сделать»');
+    await tap(page, '.tasks .task:has(.time) .go', 500);
+    ok(await page.locator('.tasks .go.on').count() === 1 && await page.evaluate(() => Core.alive(DOC.recs).filter((r) => r.slot).length === 1), 'приём отмечается галочкой');
+    await tap(page, '.tasks .go.on', 500);
+    ok(await page.evaluate(() => Core.alive(DOC.recs).filter((r) => r.slot).length === 0), 'повторное касание снимает отметку приёма');
+    await tap(page, '.tasks .task:has(.time) .go', 500);
+
+    // визит
+    await tap(page, '.tab-plus'); await tap(page, '[data-a="add-visit"]');
+    const vdate = await page.evaluate(() => Core.addDays(todayStr(), 4));
+    await page.fill('.sheet-wrap.on [data-f="date"]', vdate);
+    await page.fill('.sheet-wrap.on [data-f="time"]', '15:30');
+    await page.fill('.sheet-wrap.on [data-f="clinic"]', 'Клиника «Лапа»');
+    await tap(page, '[data-a="visit-save"]');
+    ok(await has(page, 'section:has-text("Впереди") .row', 'Визит к ветеринару'), 'визит к ветеринару — во «Впереди»');
+
+    // календарь
+    await tab(page, 'cal');
+    ok(await page.locator('.cd.sel.now').count() === 1, 'календарь открывается на сегодня');
+    if (vdate.slice(0, 7) !== today.slice(0, 7)) await tap(page, '[data-a="cal-move"][data-n="1"]', 250);
+    await tap(page, `.cd[data-d="${vdate}"]`, 250);
+    ok(await has(page, '.cal-day', 'Клиника «Лапа»') && await has(page, '.cal-day .btn', 'Запланировать визит'), 'в календаре на день визита — визит и «Запланировать визит»');
+    await tap(page, '[data-a="cal-move"][data-n="1"]', 200); await tap(page, '[data-a="cal-move"][data-n="1"]', 200); await tap(page, '[data-a="cal-move"][data-n="1"]', 200);
+    ok(await page.locator('.cd.plan').count() >= 1, 'через три месяца в календаре виден следующий срок');
+    await tap(page, '[data-a="cal-today"]', 200);
+    ok(await page.locator('.cd.sel.now').count() === 1, '«Сегодня» возвращает к текущему месяцу');
+    // запись задним числом из календаря
+    const yest = await page.evaluate(() => Core.addDays(todayStr(), -1));
+    if (yest.slice(0, 7) === today.slice(0, 7)) {
+      await tap(page, `.cd[data-d="${yest}"]`, 250);
+      await tap(page, '.cal-day [data-a="add"]'); await tap(page, '.gcat:has-text("От глистов")');
+      ok(await page.inputValue('.sheet-wrap.on [data-f="date"]') === yest, 'запись из календаря — на выбранный день');
+      await page.fill('.sheet-wrap.on [data-f="note"]', 'Дали с кормом');
+      await tap(page, '[data-a="rec-save"]');
+      ok(await has(page, '.cal-day .row', 'Дали с кормом'), 'запись задним числом видна в дне');
+    }
+
+    // история
+    await tab(page, 'hist');
+    ok(await page.locator('.hday').count() >= 1 && await has(page, '.hday', 'От глистов') && await has(page, '.hday', 'приём'), 'история: записи и приёмы курса по дням');
+    await tap(page, '.hscroll .chip:has-text("Лекарство")', 200);
+    ok(!(await has(page, '.hday', 'От глистов')) && await has(page, '.hday', 'Лекарство'), 'история: отбор по категории');
+    await tap(page, '.hscroll .chip:has-text("Все")', 200);
+    // правка и удаление записи
+    await tap(page, '.hday [data-a="rec"]');
+    await page.fill('.sheet-wrap.on [data-f="dose"]', '1 шт.');
+    await tap(page, '[data-a="rec-save"]');
+    ok(await has(page, '.hday', '1 шт.'), 'запись правится');
+    const nRec = await page.evaluate(() => Core.alive(DOC.recs).length);
+    await tap(page, '.hday [data-a="rec"]'); await tap(page, '[data-a="rec-del"]');
+    ok(await page.evaluate(() => Core.alive(DOC.recs).length) === nRec - 1 && await has(page, '#toast.on', 'Запись удалена'), 'запись удаляется');
+    await tap(page, '#toast [data-a="undo"]');
+    ok(await page.evaluate(() => Core.alive(DOC.recs).length) === nRec, 'удаление записи отменяется');
+    // запись в будущем не принимается
+    await tap(page, '.hday [data-a="rec"]');
+    await page.fill('.sheet-wrap.on [data-f="date"]', await page.evaluate(() => Core.addDays(todayStr(), 2)));
+    await tap(page, '[data-a="rec-save"]', 300);
+    ok(await page.locator('.sheet-wrap.on').count() === 1 && await has(page, '#toast.on', 'уже сделано'), 'запись на будущий день не сохраняется');
+    await closeAll(page);
+
+    // перезагрузка
+    await page.reload(); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => Core.cats(DOC).length === 2 && Core.alive(DOC.visits).length === 1 && TAB === 'hist'), 'после перезагрузки всё на месте, открыта та же вкладка');
+
+    // перенос срока и пропуск
+    await tab(page, 'today');
+    await tap(page, 'section:has-text("Впереди") .row:has-text("От глистов")');
+    ok(await has(page, '.sheet-wrap.on', 'Следующий раз'), 'окно категории показывает следующий срок');
+    await tap(page, '.sheet-wrap.on [data-a="move"]'); await tap(page, '[data-a="move-q"][data-n="7"]');
+    const moved = await page.evaluate(() => Core.nextDue(Core.cats(DOC)[0], IDX.last[Core.cats(DOC)[0].id]));
+    ok(moved === await page.evaluate(() => Core.addDays(todayStr(), 7)) && await has(page, '#toast.on', 'Перенесено'), 'перенос ставит срок через неделю');
+    await tap(page, 'section:has-text("Впереди") .row:has-text("От глистов")');
+    await tap(page, '.sheet-wrap.on [data-a="cat-edit"]');
+    await page.fill('.sheet-wrap.on [data-f="name"]', 'Глистогонное');
+    await page.fill('.sheet-wrap.on [data-f="start"]', today); await page.locator('.sheet-wrap.on [data-f="start"]').dispatchEvent('change');
+    await tap(page, '[data-a="cat-save"]');
+    await closeAll(page);
+    ok(await has(page, '.tasks .task', 'Глистогонное'), 'правка категории: новое название и срок «сегодня»');
+    await tap(page, '.tasks .task:has-text("Глистогонное")'); await tap(page, '.sheet-wrap.on [data-a="skip"]', 500);
+    ok(await page.evaluate(() => Core.alive(DOC.recs).some((r) => r.skip)) && !(await has(page, '.tasks .task', 'Глистогонное')), '«Пропустить» сдвигает срок и помечает пропуск');
+    await tap(page, '#toast [data-a="undo"]');
+
+    // удаление категории
+    await tab(page, 'set');
+    await tap(page, '.rows [data-a="cat-edit"]:has-text("Лекарство")'); await tap(page, '[data-a="cat-del"]');
+    ok(await has(page, '.sheet-wrap.on:last-child', 'Удалить «Лекарство»?'), 'перед удалением категории — вопрос');
+    await tap(page, '[data-a="ask-yes"]', 500);
+    ok(await page.evaluate(() => Core.cats(DOC).length === 1) && await page.locator('.sheet-wrap.on').count() === 0, 'категория удалена');
+    await tap(page, '#toast [data-a="undo"]');
+    ok(await page.evaluate(() => Core.cats(DOC).length === 2), 'удаление категории отменяется');
+
+    // питомец
+    await tap(page, '.pet-card');
+    await page.fill('.sheet-wrap.on [data-f="birth"]', await page.evaluate(() => Core.addMonths(todayStr(), -14)));
+    await tap(page, '[data-a="pet-save"]');
+    ok(await has(page, '.pet-card', '1 год 2 месяца'), 'возраст питомца считается по дню рождения');
+    ok(await has(page, '.foot', 'версия 1'), 'в настройках — номер версии числом');
+
+    // копия в файл и обратно
+    const dl = page.waitForEvent('download');
+    await tap(page, '[data-a="export"]', 100);
+    const file = path.join(OUT, 'backup.json');
+    await (await dl).saveAs(file);
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    ok(saved.app === 'buskoved' && Object.keys(saved.doc.cats).length === 2, 'копия данных сохраняется файлом');
+    await page.evaluate(() => { for (const id of Object.keys(DOC.cats)) delCat(id); });
+    const fc = page.waitForEvent('filechooser');
+    await tap(page, '[data-a="import"]', 100);
+    await (await fc).setFiles(file);
+    await page.waitForTimeout(500);
+    ok(await has(page, '.sheet-wrap.on', 'категорий — 2'), 'перед восстановлением показано, что в файле');
+    await tap(page, '[data-a="ask-yes"]', 500);
+    ok(await page.evaluate(() => Core.alive(DOC.recs).length > 0 && !!store.get('backup')), 'восстановление добавляет записи и сохраняет прежние отдельной копией');
+    ok(await page.evaluate(() => window.appBusy() === false), 'окна закрыты — приложение «не занято»');
+    await ctx.close();
+  }
+
+  // ================= два телефона =================
+  console.log('Два телефона:');
+  {
+    const A = await open({ doc: demo(), clock: true }), B = await open({ clock: true });
+    await tab(A.page, 'set'); await tap(A.page, '[data-a="share"]'); await tap(A.page, '[data-a="fam-new"]', 1200);
+    const code = (await text(A.page, '.code-box b')).trim();
+    ok(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/.test(code), 'первый телефон получил код семьи');
+    ok(await A.page.evaluate(() => store.get('dirty') === false && !!store.get('rev')), 'журнал первого телефона ушёл на сервер');
+    await audit(A.page, 'окно с кодом'); await shot(A.page, 'share-code');
+    await closeAll(A.page);
+
+    await tap(B.page, '[data-a="intro-code"]');
+    await B.page.fill('.code-inp', 'ABCD-EFGH-2345'); await tap(B.page, '[data-a="fam-join"]', 900);
+    ok(await has(B.page, '#toast.on', 'Такого кода нет'), 'неверный код — понятное сообщение');
+    await B.page.fill('.code-inp', code.toLowerCase().replace(/-/g, ' ')); await tap(B.page, '[data-a="fam-join"]', 1200);
+    ok(await B.page.evaluate(() => DOC.pet.name === 'Барсик' && Core.cats(DOC).length === 8 && TAB === 'today'), 'второй телефон по коду получил весь журнал');
+    ok(await has(B.page, '.tasks .task', 'От глистов'), 'на втором телефоне те же дела');
+
+    await tap(B.page, '.task[data-id="cat02"] .go', 2600);
+    await A.page.evaluate(() => Sync.run()); await A.page.waitForTimeout(600);
+    await tab(A.page, 'today');
+    ok(!(await has(A.page, '.tasks .task', 'От глистов')) && await has(A.page, 'section:has-text("Сделано сегодня")', 'От глистов'), 'отметка со второго телефона видна на первом');
+
+    apiDown = true;
+    await tap(A.page, '.task[data-id="cat03"] .go', 2600);
+    ok(await A.page.evaluate(() => store.get('dirty') === true && Sync.ok === false), 'без связи правка остаётся на телефоне и ждёт');
+    await tab(A.page, 'set');
+    ok(await has(A.page, '.rows', 'Нет связи'), 'в настройках сказано, что связи нет');
+    apiDown = false;
+    await A.page.evaluate(() => Sync.run()); await A.page.waitForTimeout(700);
+    ok(await A.page.evaluate(() => store.get('dirty') === false), 'связь вернулась — правка ушла');
+    await B.page.evaluate(() => Sync.run()); await B.page.waitForTimeout(600);
+    ok(await B.page.evaluate(() => Core.alive(DOC.recs).some((r) => r.cat === 'cat03' && r.date === '2026-12-19')), 'и дошла до второго телефона');
+    ok(await A.page.evaluate(() => Core.canon(DOC)) === await B.page.evaluate(() => Core.canon(DOC)), 'журналы на двух телефонах совпадают');
+    // оба поправили разное одновременно — ничего не теряется
+    await A.page.evaluate(() => markDone('cat05')); await B.page.evaluate(() => markDone('cat08'));
+    await A.page.waitForTimeout(2200);
+    await A.page.evaluate(() => Sync.run()); await B.page.evaluate(() => Sync.run()); await A.page.waitForTimeout(500); await A.page.evaluate(() => Sync.run()); await A.page.waitForTimeout(500);
+    ok(await A.page.evaluate(() => Core.canon(DOC)) === await B.page.evaluate(() => Core.canon(DOC)) && await A.page.evaluate(() => IDX.last.cat05 === '2026-12-19' && IDX.last.cat08 === '2026-12-19'), 'одновременные правки с двух телефонов объединились');
+    ok(![...kvMap.keys(), ...kvMap.values()].some((x) => x.includes(code.replace(/-/g, ''))), 'на сервере код семьи не хранится');
+    // отключить телефон
+    await tab(B.page, 'set'); await tap(B.page, '[data-a="share"]'); await tap(B.page, '[data-a="fam-leave"]'); await tap(B.page, '[data-a="ask-yes"]', 600);
+    ok(await B.page.evaluate(() => !famCode() && Core.cats(DOC).length === 8), 'телефон отключается от журнала, записи на нём остаются');
+    await A.ctx.close(); await B.ctx.close();
+  }
+
+  // ================= напоминания =================
+  console.log('Напоминания:');
+  {
+    const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
+    const I = await open({ doc: demo(), clock: true, ua: IPHONE });
+    await I.page.evaluate(() => { delete window.PushManager; });
+    ok(await has(I.page, '.banner', 'Добавьте на экран «Домой»'), 'iPhone в Safari: подсказка добавить на экран «Домой»');
+    await shot(I.page, 'banner-home');
+    await tap(I.page, '.banner');
+    ok(await has(I.page, '.sheet-wrap.on', 'На экран „Домой“') && await I.page.locator('.step').count() === 3, 'по касанию — три шага, как добавить');
+    await audit(I.page, 'как включить на iPhone'); await shot(I.page, 'push-help');
+    await closeAll(I.page);
+    await tap(I.page, '.banner .x', 250);
+    ok(await I.page.locator('.banner').count() === 0, 'подсказка закрывается крестиком');
+    await I.page.reload(); await I.page.waitForTimeout(250);
+    ok(await I.page.locator('.banner').count() === 0, 'и больше не появляется');
+    await I.ctx.close();
+    const D = await open({ doc: demo(), clock: true });
+    await tab(D.page, 'set');
+    await tap(D.page, '[data-a="push-toggle"]', 700);
+    ok(await has(D.page, '#toast.on', 'Уведомления запрещены') || await has(D.page, '#toast.on', 'не умеет'), 'уведомления запрещены — сказано, где разрешить');
+    await D.ctx.close();
+  }
+
+  // ================= заставка =================
+  console.log('Заставка:');
+  const geom = (page) => page.evaluate(() => {
+    const W = window.innerWidth, H = window.innerHeight, r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height }; };
+    const o = { W, H, mark: r('.sp-mark'), title: r('.sp-title'), sub: r('.sp-sub'), bar: r('.sp-bar'), hint: r('.sp-hint'), paw: r('.sp-paw') };
+    o.titleLines = Math.round(o.title.h / parseFloat(getComputedStyle(document.querySelector('.sp-title')).lineHeight));
+    o.subPx = parseFloat(getComputedStyle(document.querySelector('.sp-sub')).fontSize);
+    o.hintOp = +getComputedStyle(document.querySelector('.sp-hint')).opacity;
+    o.titleOp = +getComputedStyle(document.querySelector('.sp-title')).opacity;
+    return o;
+  });
+  for (const [name, w, h] of QUICK ? SIZES.slice(0, 1) : SIZES) {
+    const { ctx, page } = await open({ w, h, splash: true, doc: demo(), dpr: name === 'iphone15' ? 2 : 1 });
+    const t0 = Date.now();
+    await page.waitForTimeout(Math.max(0, 3420 - (Date.now() - t0))); // лапка на кружке
+    let g = await geom(page);
+    const padY = g.paw.t + g.paw.w * 0.56, cy = g.mark.t + g.mark.h / 2;
+    ok(Math.abs(padY - cy) < 8 && g.paw.b >= g.H - 1, name + ': лапка дотянулась до кружка и идёт от самого низа экрана (' + Math.round(padY - cy) + ')');
+    await shot(page, 'splash-' + name + '-tap');
+    await page.mouse.click(w / 2, h / 2); await page.waitForTimeout(150);
+    ok(await page.locator('#splash:not(.out)').count() === 1, name + ': касание до 5-й секунды заставку не закрывает');
+    await page.waitForTimeout(Math.max(0, 4900 - (Date.now() - t0)));
+    g = await geom(page);
+    ok(g.hintOp < 0.05, name + ': до 5-й секунды «Коснитесь, чтобы начать» не видно');
+    await page.waitForTimeout(Math.max(0, 7000 - (Date.now() - t0)));
+    g = await geom(page);
+    const inside = ['mark', 'title', 'sub', 'bar', 'hint'].every((k) => g[k].l >= 0 && g[k].r <= g.W + 0.5 && g[k].t >= 0 && g[k].b <= g.H);
+    const order = g.mark.b <= g.title.t + 1 && g.title.b <= g.sub.t + 1 && g.sub.b <= g.bar.t + 1 && g.bar.b <= g.hint.t + 1 && g.hint.b <= g.paw.t;
+    const mid = (g.mark.t + g.hint.b) / 2 / g.H, cx = (g.title.l + g.title.r) / 2;
+    ok(inside && order, name + ': заставка — всё на экране, ничего не перекрывается');
+    ok(mid > 0.36 && mid < 0.52 && Math.abs(cx - g.W / 2) < 2, name + ': композиция по центру (' + mid.toFixed(2) + ')');
+    ok(g.titleLines === 1 && g.subPx >= 15 && g.titleOp > 0.95 && g.hintOp > 0.85, name + ': название в одну строку, подпись читаемая, подсказка видна');
+    await shot(page, 'splash-' + name + '-end');
+    if (name === 'iphone15' || name === 'ipad-land') {
+      await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 5000 }).catch(() => {});
+      const dt = Date.now() - t0;
+      ok(await page.locator('#splash').count() === 0 && dt > 9700 && dt < 11600, name + ': без касания заставка закрылась сама через 10 с (' + (dt / 1000).toFixed(1) + ')');
+      ok(await page.locator('#tabs').isVisible(), name + ': под заставкой — готовое приложение');
+    } else {
+      await page.mouse.click(w / 2, h / 2); await page.waitForTimeout(700);
+      ok(await page.locator('#splash').count() === 0, name + ': касание после подсказки сразу открывает приложение');
+    }
+    await ctx.close();
+  }
+  {
+    const R = await open({ splash: true, reduced: true, doc: demo() });
+    await R.page.waitForTimeout(400);
+    const g = await geom(R.page);
+    ok(await R.page.locator('#splash.still').count() === 1 && g.titleOp === 1 && g.paw.t < g.H && g.paw.t > g.hint.b, '«уменьшение движения»: сразу последний кадр');
+    await shot(R.page, 'splash-reduced');
+    await R.ctx.close();
+    const V = await open({ splash: true, doc: demo(), query: '?v=2026-01-01·aaaaaaaa' });
+    ok(await V.page.locator('#splash').count() === 0, 'после самообновления (?v=) заставки нет');
+    await V.ctx.close();
+  }
+
+  // ================= самообновление =================
   console.log('Самообновление:');
-  const ctx = await browser.newContext({ viewport: { width: 393, height: 852 } });
-  const page = await ctx.newPage();
-  put('2026-01-01·aaaaaaaa');
-  await page.goto(url);
-  await page.waitForTimeout(2200); // первая проверка через 1,5 с
-  ok(await page.evaluate(() => window.__upd.on && window.__upd.found === null), 'та же сборка — ничего не происходит');
+  {
+    const { ctx, page } = await open({ doc: demo() });
+    await page.waitForTimeout(2000);
+    ok(await page.evaluate(() => window.__upd.on && window.__upd.found === null), 'та же сборка — ничего не происходит');
+    put('2026-01-02·bbbbbbbb', '2');
+    await page.evaluate(() => window.__upd.check());
+    await page.waitForFunction(() => window.__upd && window.__upd.build === '2026-01-02·bbbbbbbb', null, { timeout: 6000 }).catch(() => {});
+    ok(await page.evaluate(() => window.__upd.build) === '2026-01-02·bbbbbbbb', 'новая сборка, человек свободен — обновилось само');
+    await page.waitForTimeout(700);
+    ok(!/[?&]v=/.test(page.url()) && await has(page, '#toast', 'Обновлено до версии 2'), 'адрес чистый, сказано «Обновлено до версии 2»');
+    await tap(page, '.task[data-id="cat02"]'); await tap(page, '.sheet-wrap.on [data-a="cat-edit"]');
+    await page.fill('.sheet-wrap.on [data-f="what"]', 'пишу');
+    put('2026-01-03·cccccccc', '3');
+    await page.evaluate(() => window.__upd.check()); await page.waitForTimeout(600);
+    ok(await page.evaluate(() => window.__upd.build) === '2026-01-02·bbbbbbbb' && await page.isVisible('#updbar'), 'открыто окно — не перезагрузилось, показана плашка');
+    ok(await has(page, '#updbar', 'Вышла версия 3'), 'на плашке — «Вышла версия 3»');
+    await shot(page, 'updbar');
+    await page.click('#updbar [data-upd="go"]');
+    await page.waitForFunction(() => window.__upd && window.__upd.build === '2026-01-03·cccccccc', null, { timeout: 6000 }).catch(() => {});
+    ok(await page.evaluate(() => window.__upd.build === '2026-01-03·cccccccc' && Core.cats(DOC).length === 8), '«Обновить» — обновилось, журнал на месте');
+    await ctx.close();
+    put('2026-01-01·aaaaaaaa');
+  }
 
-  put('2026-01-02·bbbbbbbb');
-  await page.evaluate(() => window.__upd.check());
-  await page.waitForFunction(() => window.__upd && window.__upd.build === '2026-01-02·bbbbbbbb', null, { timeout: 5000 }).catch(() => {});
-  ok(await page.evaluate(() => window.__upd.build) === '2026-01-02·bbbbbbbb', 'новая сборка, человек свободен — обновилось само');
-  ok(!/[?&]v=/.test(page.url()), 'адрес после обновления чистый');
+  // ================= без интернета =================
+  console.log('Без интернета:');
+  {
+    const { ctx, page } = await open({ doc: demo(), sw: true });
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    await page.waitForTimeout(800);
+    await page.reload(); await page.waitForTimeout(500);
+    await ctx.setOffline(true);
+    await page.reload().catch(() => {}); await page.waitForTimeout(600);
+    ok(await page.locator('#tabs').isVisible().catch(() => false) && await has(page, '.tasks .task', 'От глистов'), 'без интернета приложение открывается и показывает журнал');
+    await tap(page, '.task[data-id="cat02"] .go', 700);
+    ok(await page.evaluate(() => Core.alive(DOC.recs).some((r) => r.cat === 'cat02' && r.date === todayStr())), 'без интернета отметки сохраняются');
+    await ctx.close();
+  }
 
-  await page.fill('#note', 'пишу заметку');
-  await page.focus('#note');
-  put('2026-01-03·cccccccc');
-  await page.evaluate(() => window.__upd.check());
-  await page.waitForTimeout(500);
-  ok(await page.evaluate(() => window.__upd.build) === '2026-01-02·bbbbbbbb', 'человек печатает — не перезагрузилось');
-  ok(await page.isVisible('#updbar'), 'показана плашка «Обновить»');
-  await page.screenshot({ path: path.join(WORK, 'updbar.png') });
-  await page.click('#updbar [data-upd="go"]');
-  await page.waitForFunction(() => window.__upd && window.__upd.build === '2026-01-03·cccccccc', null, { timeout: 5000 }).catch(() => {});
-  ok(await page.evaluate(() => window.__upd.build) === '2026-01-03·cccccccc', 'кнопка «Обновить» — обновилось');
-  ok(await page.inputValue('#note') === 'пишу заметку', 'заметка сохранилась');
-
+  ok(errors.length === 0, 'ошибки в браузере: ' + [...new Set(errors)].slice(0, 5).join(' | '));
   await browser.close();
-  server.close();
-  console.log(fails ? `\nНе прошло: ${fails}` : '\nВсё прошло. Скриншоты — в .work/');
+  api.close(); site.close();
+  console.log(fails ? `\nНе прошло: ${fails} из ${count}` : `\nВсё прошло (${count} проверок). Скриншоты — в .work/check/`);
   process.exit(fails ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
