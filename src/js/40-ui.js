@@ -1,0 +1,208 @@
+// Каркас интерфейса: вкладки, окна снизу, сообщения, нажатия (data-a) и поля форм (data-f).
+let TAB = store.get('tab', 'today');
+const VIEW = { month: '', day: '', hist: 'all', histMax: 60 };
+const SCREENS = {};  // имя вкладки → функция, которая возвращает разметку экрана
+const ACT = {};      // имя действия (data-a) → обработчик
+const TABS = [['today', 'Сегодня', 'paw'], ['cal', 'Календарь', 'calendar'], null, ['hist', 'История', 'list'], ['set', 'Настройки', 'gear']];
+const VISIT_CAT = { icon: 'steth', color: 'snow', name: 'Визит к ветеринару' };
+
+const badgeHtml = (cat, cls) => '<span class="badge' + (cls ? ' ' + cls : '') + '" style="--c:' + colorOf(cat) + '">' + icon(cat.icon) + '</span>';
+const subOf = (x) => [x.what, x.dose].filter(Boolean).map(esc).join(' · ');
+const days = (n) => n + ' ' + Core.plural(n, ['день', 'дня', 'дней']);
+
+function render() {
+  const app = $('#app'), tabs = $('#tabs');
+  if (!started()) {
+    tabs.hidden = true;
+    app.className = '';
+    app.innerHTML = SCREENS.intro();
+    return;
+  }
+  if (!SCREENS[TAB]) TAB = 'today';
+  app.className = TAB === 'cal' ? 'wide' : '';
+  app.innerHTML = SCREENS[TAB]();
+  tabs.hidden = false;
+  tabs.innerHTML = TABS.map((t) => (t
+    ? '<button type="button" class="tab' + (t[0] === TAB ? ' on' : '') + '" data-a="tab" data-id="' + t[0] + '"' + (t[0] === TAB ? ' aria-current="page"' : '') + '>' + icon(t[2]) + '<span>' + t[1] + '</span></button>'
+    : '<button type="button" class="tab-plus" data-a="add" aria-label="Добавить">' + icon('plus') + '</button>')).join('');
+}
+// Перерисовать после правки. remote — правка пришла с другого телефона: открытую форму не трогаем.
+function refresh(remote) {
+  render();
+  const top = SHEETS[SHEETS.length - 1];
+  if (top && top.opts.live && !(remote && top.form)) sheetRender();
+}
+function go(tab) {
+  TAB = tab; store.set('tab', tab);
+  render();
+  window.scrollTo(0, 0);
+}
+ACT.tab = (el) => {
+  if (el.dataset.id === TAB) { window.scrollTo({ top: 0, behavior: REDUCED() ? 'auto' : 'smooth' }); return; }
+  if (el.dataset.id === 'cal') { VIEW.month = ''; VIEW.day = ''; }
+  go(el.dataset.id);
+};
+
+// ---------- окна снизу ----------
+const SHEETS = [];
+function openSheet(opts) {
+  const wrap = document.createElement('div');
+  wrap.className = 'sheet-wrap';
+  wrap.innerHTML = '<div class="sheet-bg" data-a="sheet-close"></div><div class="sheet' + (opts.full ? ' full' : '') + '" role="dialog" aria-modal="true">'
+    + '<div class="sheet-h"><h2></h2><button type="button" class="sheet-x" data-a="sheet-close" aria-label="Закрыть">' + icon('close') + '</button></div>'
+    + '<div class="sheet-b"></div></div>';
+  $('#sheets').appendChild(wrap);
+  const sh = { el: wrap, opts, form: opts.form || null };
+  SHEETS.push(sh);
+  sheetRender();
+  document.documentElement.classList.add('lock');
+  wrap.offsetWidth; // чтобы переход начался с закрытого положения
+  wrap.classList.add('on');
+  bindDrag(sh);
+  return sh;
+}
+function sheetRender() {
+  const sh = SHEETS[SHEETS.length - 1];
+  if (!sh) return;
+  const o = sh.opts, body = $('.sheet-b', sh.el), y = body.scrollTop;
+  $('h2', sh.el).textContent = typeof o.title === 'function' ? o.title(sh.form) : o.title;
+  const html = o.body(sh.form);
+  if (html === null) { closeSheet(); return; } // то, что показывало окно, удалено
+  body.innerHTML = html;
+  let foot = $('.sheet-f', sh.el);
+  const fh = o.foot ? o.foot(sh.form) : '';
+  if (fh) {
+    if (!foot) { foot = document.createElement('div'); foot.className = 'sheet-f'; $('.sheet', sh.el).appendChild(foot); }
+    foot.innerHTML = fh;
+  } else if (foot) foot.remove();
+  body.scrollTop = y;
+}
+function closeSheet(all) {
+  const sh = SHEETS.pop();
+  if (!sh) return;
+  if (document.activeElement && sh.el.contains(document.activeElement)) document.activeElement.blur();
+  sh.el.classList.remove('on');
+  sh.el.style.pointerEvents = 'none';
+  setTimeout(() => sh.el.remove(), REDUCED() ? 0 : 340);
+  if (sh.opts.onClose) sh.opts.onClose();
+  if (!SHEETS.length) document.documentElement.classList.remove('lock');
+  if (all && SHEETS.length) closeSheet(true);
+}
+ACT['sheet-close'] = () => closeSheet();
+// Окно можно смахнуть вниз за заголовок.
+function bindDrag(sh) {
+  const head = $('.sheet-h', sh.el), sheet = $('.sheet', sh.el);
+  let y0 = null, dy = 0;
+  head.addEventListener('touchstart', (e) => { if (e.touches.length === 1 && !e.target.closest('button')) { y0 = e.touches[0].clientY; dy = 0; } }, { passive: true });
+  head.addEventListener('touchmove', (e) => {
+    if (y0 === null) return;
+    dy = Math.max(0, e.touches[0].clientY - y0);
+    sh.el.classList.add('drag');
+    sheet.style.transform = 'translateY(' + dy + 'px)';
+  }, { passive: true });
+  const end = () => {
+    if (y0 === null) return;
+    y0 = null;
+    sh.el.classList.remove('drag');
+    sheet.style.transform = '';
+    if (dy > 90 && SHEETS[SHEETS.length - 1] === sh) closeSheet();
+  };
+  head.addEventListener('touchend', end);
+  head.addEventListener('touchcancel', end);
+}
+// Вопрос с двумя кнопками → true / false.
+function ask(o) {
+  return new Promise((resolve) => {
+    let done = false;
+    const fin = (v) => { if (done) return; done = true; resolve(v); };
+    ACT['ask-yes'] = () => { fin(true); closeSheet(); };
+    ACT['ask-no'] = () => { closeSheet(); };
+    openSheet({
+      title: o.title,
+      body: () => '<p class="lead">' + esc(o.text) + '</p>',
+      foot: () => '<button type="button" class="btn wide ' + (o.danger ? 'danger' : 'pri') + '" data-a="ask-yes">' + esc(o.ok) + '</button><button type="button" class="btn wide ghost" data-a="ask-no">' + esc(o.no || 'Отмена') + '</button>',
+      onClose: () => fin(false),
+    });
+  });
+}
+
+// ---------- сообщение внизу ----------
+let toastTm = 0;
+function toast(text, o) {
+  const el = $('#toast');
+  el.innerHTML = '<span>' + esc(text) + '</span>' + (o && o.undo ? '<button type="button" data-a="undo">Отменить</button>' : '');
+  el.classList.add('on');
+  clearTimeout(toastTm);
+  toastTm = setTimeout(() => el.classList.remove('on'), o && o.undo ? 6000 : (o && o.ms) || 3200);
+}
+ACT.undo = () => { $('#toast').classList.remove('on'); undoLast(); };
+
+// ---------- нажатия и поля ----------
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('[data-a]');
+  if (!el || el.disabled) return;
+  const fn = ACT[el.dataset.a];
+  if (fn) fn(el, e);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && SHEETS.length) closeSheet();
+  if (e.key === 'Enter' && e.target.matches && e.target.matches('input[data-enter]')) { e.preventDefault(); e.target.blur(); const fn = ACT[e.target.dataset.enter]; if (fn) fn(e.target, e); }
+});
+function onField(e) {
+  const t = e.target, f = t.dataset && t.dataset.f, sh = SHEETS[SHEETS.length - 1];
+  if (!f) return;
+  const form = sh && sh.form ? sh.form : INTRO;
+  let v = t.type === 'checkbox' ? t.checked : t.value;
+  if (t.dataset.i !== undefined) { form[f] = form[f].slice(); form[f][+t.dataset.i] = v; } else form[f] = v;
+  if (t.dataset.touch) form[t.dataset.touch] = true;
+  if (t.parentNode.classList.contains('dt')) { // свой текст поверх поля даты или времени
+    const lab = dtLabel(t.type, v);
+    t.parentNode.classList.toggle('empty', !lab);
+    t.previousSibling.textContent = lab || t.dataset.ph;
+    if (t.dataset.re !== undefined) t.dataset.dirty = '1'; // перерисовать, когда выбор закончен: иначе закрылось бы колесо выбора
+    return;
+  }
+  if (t.dataset.re !== undefined && e.type === 'change' && sh) sheetRender();
+}
+document.addEventListener('focusout', (e) => {
+  const t = e.target, sh = SHEETS[SHEETS.length - 1];
+  if (!t.dataset || !t.dataset.dirty || !sh) return;
+  setTimeout(() => { if (SHEETS[SHEETS.length - 1] === sh && !document.querySelector('.dt input:focus')) sheetRender(); }, 300);
+});
+// на компьютере поле даты открывается только по значку — открыть по нажатию в любом месте
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.matches && t.matches('.dt input') && t.showPicker && !matchMedia('(pointer: coarse)').matches) { try { t.showPicker(); } catch (err) { /* не страшно */ } }
+});
+document.addEventListener('input', onField);
+document.addEventListener('change', onField);
+const INTRO = { name: '' };
+
+// ---------- кусочки форм ----------
+const fInput = (f, val, ph, more) => '<input type="text" data-f="' + f + '" value="' + esc(val) + '" placeholder="' + esc(ph || '') + '" autocomplete="off" autocapitalize="sentences" ' + (more || '') + '>';
+// Дата и время: текст рисуем сами («19 декабря», «21:00» — одинаково на любом телефоне, пустое поле не пустое),
+// а настоящее поле лежит сверху невидимым — касание открывает родной выбор даты или времени.
+const dtLabel = (type, v) => (type === 'time' ? (Core.isTime(v) ? v : '') : Core.isDate(v) ? (v === todayStr() ? 'Сегодня' : Core.dateText(v, todayStr())) : '');
+const fDT = (type, f, val, more, ph) => {
+  const lab = dtLabel(type, val);
+  ph = ph || (type === 'time' ? 'Не указано' : 'Выбрать');
+  return '<span class="dt' + (lab ? '' : ' empty') + '"><span class="dt-v">' + (lab || ph) + '</span><input type="' + type + '" data-f="' + f + '" data-ph="' + ph + '" value="' + esc(val) + '" ' + (more || '') + '></span>';
+};
+const fDate = (f, val, more, ph) => fDT('date', f, val, more, ph);
+const fTime = (f, val, more, ph) => fDT('time', f, val, more, ph);
+const fSwitch = (f, on, more) => '<span class="sw"><input type="checkbox" data-f="' + f + '"' + (on ? ' checked' : '') + ' ' + (more || '') + '><i></i></span>';
+const fSeg = (f, val, list) => '<div class="seg" role="tablist">' + list.map(([v, t]) => '<button type="button" data-a="seg" data-f="' + f + '" data-v="' + v + '" class="' + (v === val ? 'on' : '') + '">' + t + '</button>').join('') + '</div>';
+ACT.seg = (el) => { const sh = SHEETS[SHEETS.length - 1]; if (sh && sh.form) { sh.form[el.dataset.f] = el.dataset.v; sheetRender(); } };
+// несколько вариантов сразу (за сколько дней напоминать)
+const REM_DAYS = [[0, 'В тот же день'], [1, 'За день'], [3, 'За 3 дня'], [7, 'За неделю'], [14, 'За 2 недели']];
+const fRemDays = (f, val) => '<div class="picks">' + REM_DAYS.map(([d, t]) => '<button type="button" class="pick' + (val.includes(d) ? ' on' : '') + '" data-a="pickday" data-f="' + f + '" data-v="' + d + '">' + t + '</button>').join('') + '</div>';
+ACT.pickday = (el) => {
+  const form = SHEETS[SHEETS.length - 1].form, d = +el.dataset.v, f = el.dataset.f;
+  const has = form[f].includes(d);
+  if (has && form[f].length === 1) return; // хотя бы один день должен остаться
+  form[f] = has ? form[f].filter((x) => x !== d) : form[f].concat(d).sort((a, b) => a - b);
+  sheetRender();
+};
+
+// Занято ли приложение (для самообновления): открыто окно или идёт ввод.
+window.appBusy = () => SHEETS.length > 0 || (!started() && !!INTRO.name);

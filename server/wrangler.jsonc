@@ -1,0 +1,17 @@
+// «Buskoved» — сервер приложения (вход — worker.js, логика — app.js): общий журнал семьи и напоминания.
+// Адрес: https://buskoved.maksimmartynov2000.workers.dev — бесплатный тариф Workers и KV.
+// Выкладка: cd server && npx wrangler@4.158.0 deploy   (перед этим: python3 tools/build.py и node server/test.mjs)
+{
+  "name": "buskoved",
+  "main": "worker.js",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // «раз в 5 минут» — будильник Durable Object (класс Clock в worker.js): все 5 расписаний cron бесплатного тарифа
+  // уже заняты другими приложениями владельца
+  "triggers": { "crons": [] },
+  "durable_objects": { "bindings": [{ "name": "CLOCK", "class_name": "Clock" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Clock"] }],
+  // журналы семей, подписки телефонов, ключи VAPID, что уже отправлено
+  "kv_namespaces": [{ "binding": "KV", "id": "d6f490a6d49f4075a83d24569e98e256" }]
+}

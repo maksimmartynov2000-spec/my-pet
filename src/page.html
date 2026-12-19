@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="app-build" content="dev">
+<meta name="app-version" content="1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#141519">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Buskoved">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<title>Buskoved</title>
+<!--
+  Buskoved — календарь заботы о питомце. Этот файл собирается из src/ (python3 tools/build.py), руками его не править.
+  Метка сборки (app-build) должна оставаться в самом начале файла: её ставит tools/stamp.py,
+  а приложение сравнивает её со свежим index.html на сайте и обновляется само.
+-->
+<script>if(/[?&](v=|splash=0)/.test(location.search)||window.__noSplash)document.documentElement.classList.add("nosplash")</script>
+<style>
+/*@CSS@*/
+</style>
+</head>
+<body>
+<div id="splash" aria-hidden="true">
+  <div class="sp-glow sp-g1"></div><div class="sp-glow sp-g2"></div>
+  <div class="sp-mid">
+    <div class="sp-mark">
+      <svg class="sp-ring" viewBox="0 0 120 120"><circle class="sp-dash" cx="60" cy="60" r="52"/><circle class="sp-solid" cx="60" cy="60" r="52"/></svg>
+      <div class="sp-ripple"></div>
+      <svg class="sp-print" viewBox="0 0 64 64">
+        <defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFA9C4"/><stop offset="1" stop-color="#9CCBFF"/></linearGradient></defs>
+        <g fill="url(#spg)"><path d="M32 30c7.600 0 14 6.400 14 13.500 0 4.800-3.700 7.900-8.300 7.900-2.500 0-3.900-1.100-5.700-1.100s-3.200 1.100-5.700 1.100c-4.600 0-8.300-3.100-8.300-7.900C18 36.400 24.400 30 32 30z"/><ellipse cx="14.500" cy="27" rx="4.600" ry="5.800" transform="rotate(-22 14.500 27)"/><ellipse cx="25" cy="16.500" rx="4.900" ry="6.300" transform="rotate(-8 25 16.500)"/><ellipse cx="39" cy="16.500" rx="4.900" ry="6.300" transform="rotate(8 39 16.500)"/><ellipse cx="49.500" cy="27" rx="4.600" ry="5.800" transform="rotate(22 49.500 27)"/></g>
+      </svg>
+    </div>
+    <div class="sp-title">Buskoved</div>
+    <div class="sp-sub">Календарь заботы о питомце</div>
+    <div class="sp-bar"><i></i></div>
+    <div class="sp-hint">Коснитесь, чтобы начать</div>
+  </div>
+  <div class="sp-paw">
+    <div class="sp-paw-in">
+      <svg viewBox="0 0 220 1400" preserveAspectRatio="xMidYMin meet">
+        <defs>
+          <linearGradient id="spf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E9873A"/><stop offset=".45" stop-color="#F7A65A"/><stop offset="1" stop-color="#E07B2F"/></linearGradient>
+          <radialGradient id="spt" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#FFC27F"/><stop offset=".6" stop-color="#F7A65A"/><stop offset="1" stop-color="#E5822F"/></radialGradient>
+          <linearGradient id="spb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC4D4"/><stop offset="1" stop-color="#F58FAE"/></linearGradient>
+          <clipPath id="spc"><path d="M62 150c-5 90-8 300-8 1250h112c0-950-3-1160-8-1250z"/></clipPath>
+        </defs>
+        <path d="M62 150c-5 90-8 300-8 1250h112c0-950-3-1160-8-1250z" fill="url(#spf)"/>
+        <g clip-path="url(#spc)" fill="none" stroke="#C9661F" stroke-width="9" stroke-linecap="round" opacity=".55">
+          <path d="M46 232c22 12 46 12 64 2"/><path d="M174 270c-20 12-42 12-58 3"/><path d="M46 308c22 12 46 12 64 2"/><path d="M174 346c-20 12-42 12-58 3"/><path d="M46 384c22 12 46 12 64 2"/><path d="M174 422c-20 12-42 12-58 3"/><path d="M46 460c22 12 46 12 64 2"/><path d="M174 498c-20 12-42 12-58 3"/><path d="M46 536c22 12 46 12 64 2"/><path d="M174 574c-20 12-42 12-58 3"/><path d="M46 612c22 12 46 12 64 2"/><path d="M174 650c-20 12-42 12-58 3"/><path d="M46 688c22 12 46 12 64 2"/><path d="M174 726c-20 12-42 12-58 3"/><path d="M46 764c22 12 46 12 64 2"/><path d="M174 802c-20 12-42 12-58 3"/><path d="M46 840c22 12 46 12 64 2"/><path d="M174 878c-20 12-42 12-58 3"/><path d="M46 916c22 12 46 12 64 2"/><path d="M174 954c-20 12-42 12-58 3"/><path d="M46 992c22 12 46 12 64 2"/><path d="M174 1030c-20 12-42 12-58 3"/><path d="M46 1068c22 12 46 12 64 2"/><path d="M174 1106c-20 12-42 12-58 3"/><path d="M46 1144c22 12 46 12 64 2"/><path d="M174 1182c-20 12-42 12-58 3"/><path d="M46 1220c22 12 46 12 64 2"/><path d="M174 1258c-20 12-42 12-58 3"/><path d="M46 1296c22 12 46 12 64 2"/><path d="M174 1334c-20 12-42 12-58 3"/><path d="M46 1372c22 12 46 12 64 2"/>
+        </g>
+        <g fill="url(#spt)">
+          <ellipse cx="36" cy="94" rx="26" ry="32" transform="rotate(-28 36 94)"/>
+          <ellipse cx="79" cy="46" rx="28" ry="37" transform="rotate(-9 79 46)"/>
+          <ellipse cx="141" cy="46" rx="28" ry="37" transform="rotate(9 141 46)"/>
+          <ellipse cx="184" cy="94" rx="26" ry="32" transform="rotate(28 184 94)"/>
+          <path d="M110 82c44 0 80 28 80 66 0 32-28 52-80 52s-80-20-80-52c0-38 36-66 80-66z"/>
+        </g>
+        <g fill="url(#spb)">
+          <ellipse cx="37" cy="90" rx="13" ry="17" transform="rotate(-28 37 90)"/>
+          <ellipse cx="79" cy="43" rx="14" ry="19" transform="rotate(-9 79 43)"/>
+          <ellipse cx="141" cy="43" rx="14" ry="19" transform="rotate(9 141 43)"/>
+          <ellipse cx="183" cy="90" rx="13" ry="17" transform="rotate(28 183 90)"/>
+          <path d="M110 104c24 0 44 18 44 39 0 15-11 24-25 24-8 0-12-3.500-19-3.500S99 167 91 167c-14 0-25-9-25-24 0-21 20-39 44-39z"/>
+        </g>
+        <g fill="#fff" opacity=".35"><ellipse cx="73" cy="34" rx="5" ry="7" transform="rotate(-12 73 34)"/><ellipse cx="135" cy="34" rx="5" ry="7" transform="rotate(4 135 34)"/><ellipse cx="96" cy="120" rx="9" ry="6" transform="rotate(-24 96 120)"/></g>
+      </svg>
+    </div>
+  </div>
+</div>
+<div id="app"></div>
+<nav id="tabs" hidden></nav>
+<div id="sheets"></div>
+<div id="toast" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+/*@JS@*/
+</script>
+</body>
+</html>
