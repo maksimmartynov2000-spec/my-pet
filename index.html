@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-20·2345949c">
-<meta name="app-version" content="5">
+<meta name="app-build" content="2026-12-20·c62d843f">
+<meta name="app-version" content="6">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#16120F">
@@ -103,7 +103,10 @@ h1, h2, h3, p { margin: 0; }
 .top-pet.ph { box-shadow: 0 0 0 2px var(--pink); }
 /* листание пальцем: по вертикали прокручивает браузер, по горизонтали — мы */
 .top, .week, #tswipe, .cal { touch-action: pan-y; }
-.week, #tswipe, #cal { will-change: transform; }
+/* лента: блок и его сосед на время жеста; по бокам обрезается у края экрана */
+.pager { position: relative; overflow-x: clip; margin-left: -18px; margin-right: -18px; padding-left: 18px; padding-right: 18px; }
+.pager > .week, .pager > .swipe, .pager > .cal { will-change: transform; backface-visibility: hidden; }
+.pg-nb { pointer-events: none; }
 
 section { margin-bottom: 26px; }
 .sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 4px 10px; }
@@ -261,7 +264,8 @@ section { margin-bottom: 26px; }
 }
 .sheet-wrap.on .sheet-bg { opacity: 1; }
 .sheet-wrap.on .sheet { transform: none; }
-.sheet-wrap.drag .sheet { transition: none; }
+.sheet-wrap.drag .sheet, .sheet-wrap.drag .sheet-bg { transition: none; }
+.sheet { will-change: transform; }
 .sheet.full { height: calc(100dvh - var(--st) - 26px); }
 .sheet-h { flex: none; display: flex; align-items: center; gap: 8px; padding: 18px 12px 8px 20px; position: relative; min-height: 66px; }
 .sheet-h::before { content: ""; position: absolute; top: 8px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--line2); }
@@ -411,7 +415,10 @@ select { background: none; }
 .set-ic .ic { width: 20px; height: 20px; }
 .row .set-ic + .row-t b { font-weight: 550; }
 .rows.set .row + .row::before { left: 60px; }
-.foot { text-align: center; color: var(--muted); font-size: 13.500px; margin-top: 26px; }
+.more-link { display: flex; align-items: center; justify-content: center; gap: 2px; margin: 30px auto 0; min-height: 44px; padding: 0 14px; font-size: 15px; font-weight: 600; color: var(--muted); border-radius: 14px; }
+.more-link .ic { width: 18px; height: 18px; stroke-width: 2; }
+.more-link:active { background: var(--card); }
+.foot { text-align: center; color: var(--muted); font-size: 13.500px; margin-top: 6px; opacity: .8; }
 .code-box { text-align: center; padding: 22px 14px; border-radius: 22px; background: var(--card); margin-bottom: 12px; }
 .code-box b { display: block; font: 800 26px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .08em; color: var(--text); }
 .code-box span { display: block; font-size: 14px; color: var(--muted); margin-top: 6px; }
@@ -456,6 +463,7 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
 
 @media (max-width: 350px) {
   #app { padding-left: 14px; padding-right: 14px; }
+  .pager { margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
   .top h1 { font-size: 30px; }
   .cal-top h1, .cal-top h1 small { font-size: 22px; white-space: nowrap; }
   #tabs { width: calc(100% - 16px); grid-template-columns: 1fr 1fr 56px 1fr 1fr; padding: 0 2px; }
@@ -1507,6 +1515,7 @@ let TAB = store.get('tab', 'today');
 const VIEW = { month: '', tday: '', hist: 'all', histMax: 60 }; // tday — день, открытый в «Сегодня» ('' — сегодня)
 const SCREENS = {};  // имя вкладки → функция, которая возвращает разметку экрана
 const ACT = {};      // имя действия (data-a) → обработчик
+const AFTER = [];    // что сделать сразу после перерисовки экрана (плавные переходы)
 const TABS = [['today', 'Сегодня', 'paw'], ['cal', 'Календарь', 'calendar'], null, ['hist', 'История', 'list'], ['set', 'Настройки', 'gear']];
 const VISIT_CAT = { icon: 'steth', color: 'snow', name: 'Визит к ветеринару' }; // визиты остались только в «Истории» (решение от 20.12.2026)
 
@@ -1525,6 +1534,7 @@ function render() {
   if (!SCREENS[TAB]) TAB = 'today';
   app.className = '';
   app.innerHTML = SCREENS[TAB]();
+  for (const f of AFTER) f();
   tabs.hidden = false;
   tabs.innerHTML = TABS.map((t) => (t
     ? '<button type="button" class="tab' + (t[0] === TAB ? ' on' : '') + '" data-a="tab" data-id="' + t[0] + '"' + (t[0] === TAB ? ' aria-current="page"' : '') + '>' + icon(t[2]) + '<span>' + t[1] + '</span></button>'
@@ -1551,43 +1561,97 @@ ACT.tab = (el) => {
 };
 
 // ---------- листание пальцем: дни и недели в «Сегодня», месяцы в «Календаре» ----------
-// SWIPES[вкладка] = [зона, …] — первая, в которую попал палец:
-//   {area: где можно начать, drag: что едет за пальцем, move(dir): что уезжает при смене (по умолчанию drag),
-//    go(dir): перейти (+1 — дальше, −1 — назад), top: после смены — наверх}.
-// Последняя зона — главная: её берут кнопки (стрелки, «Сегодня»).
-// Экран перерисовывается целиком, поэтому новый кусок въезжает уже новым элементом.
+// Как лента: соседний кусок уже стоит рядом и въезжает вместе с пальцем, отпустили — доезжает с той же скоростью.
+// Каждый листаемый блок лежит в .pager (обрезает по бокам); сосед кладётся рядом в тот же .pager на время жеста.
+// SWIPES[вкладка] = [зона, …] — первая, в которую попал палец; последняя — главная, её берут кнопки.
+// Зона: {area: где можно начать, cur(): что открыто, step(s, dir): соседнее,
+//   panes(from, to): [[селектор блока, разметка блока для «to» или null — блок не меняется], …],
+//   set(to): открыть, fade: селекторы, которые после смены мягко проявляются}.
 const SWIPES = {};
 let SLIDING = false, SWIPED = 0;
 const zonesOf = (tab) => [].concat(SWIPES[tab] || []);
-const moveSel = (z, dir) => (typeof z.move === 'function' ? z.move(dir) : z.move) || z.drag;
-const dragX = (el) => { const m = /translateX\((-?[\d.]+)px\)/.exec(el.style.transform || ''); return m ? +m[1] : 0; };
-function slide(dir, go, sel) {
-  const zs = zonesOf(TAB), z = zs[zs.length - 1];
-  if (!z) { if (go) go(dir); render(); return; }
-  const want = sel || moveSel(z, dir), els = [...document.querySelectorAll(want)];
-  const apply = () => { if (go) go(dir); else z.go(dir); render(); if (window.scrollY > 0 && z.top) window.scrollTo(0, 0); };
-  const done = () => { SLIDING = false; };
-  if (!els.length || REDUCED() || !els[0].animate) { els.forEach((el) => { el.style.transform = ''; el.style.opacity = ''; }); apply(); return; }
+const mainZone = () => { const z = zonesOf(TAB); return z[z.length - 1]; };
+const tx = (el, x) => { el.style.transform = x ? 'translate3d(' + x + 'px,0,0)' : ''; };
+
+// поставить соседей: dirs — {1: состояние справа, −1: слева}; вернуть блоки с соседями
+function pgBuild(z, targets) {
+  const from = z.cur(), out = [];
+  for (const dir of [1, -1]) {
+    if (targets[dir] === undefined) continue;
+    for (const [sel, html] of z.panes(from, targets[dir])) {
+      if (html == null) continue;
+      const el = $(sel), pg = el && el.parentNode;
+      if (!el || !pg || !pg.classList.contains('pager')) continue;
+      let p = out.find((x) => x.el === el);
+      if (!p) { p = { el, w: pg.clientWidth, nb: {} }; out.push(p); }
+      const t = document.createElement('div');
+      t.innerHTML = html;
+      const nb = t.firstElementChild;
+      nb.removeAttribute('id');
+      nb.classList.add('pg-nb');
+      nb.setAttribute('aria-hidden', 'true');
+      nb.inert = true;
+      nb.style.cssText = 'position:absolute;top:' + el.offsetTop + 'px;left:' + (el.offsetLeft + dir * p.w) + 'px;width:' + el.offsetWidth + 'px;margin:0';
+      pg.appendChild(nb);
+      p.nb[dir] = nb;
+    }
+  }
+  return out;
+}
+const pgEls = (p) => [p.el, p.nb[1], p.nb[-1]].filter(Boolean);
+function pgMove(panes, dx) {
+  const dir = dx < 0 ? 1 : -1;
+  for (const p of panes) { const x = p.nb[dir] ? dx : 0; pgEls(p).forEach((el) => tx(el, x)); }
+}
+function pgClear(panes) {
+  for (const p of panes) { tx(p.el, 0); if (p.nb[1]) p.nb[1].remove(); if (p.nb[-1]) p.nb[-1].remove(); }
+}
+// доехать: dir — куда (0 — вернуться на место), dx — где сейчас, v — скорость пальца (px/мс)
+function pgFinish(z, panes, dir, to, dx, v) {
+  const anim = panes.filter((p) => (dir ? p.nb[dir] : true));
+  const W = anim.length ? anim[0].w : window.innerWidth, goal = dir ? -dir * W : 0, dist = Math.abs(goal - dx);
+  const anims = [];
+  let over = false;
+  const commit = () => {
+    if (over) return;
+    over = true;
+    pgClear(panes);
+    anims.forEach((a) => { a.onfinish = a.oncancel = null; a.cancel(); }); // иначе конец анимации держал бы блок и он не ехал за пальцем
+    if (dir) {
+      z.set(to);
+      render();
+      if (!REDUCED() && z.fade) for (const sel of z.fade) for (const el of document.querySelectorAll(sel)) if (el.animate) el.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    }
+    SLIDING = false;
+  };
+  if (REDUCED() || !anim.length || !anim[0].el.animate || dist < 1) { commit(); return; }
   SLIDING = true;
-  const w = els[0].offsetWidth || window.innerWidth;
-  let left = els.length;
-  els.forEach((el) => {
-    const x0 = dragX(el);
-    el.style.transform = ''; el.style.opacity = '';
-    const out = el.animate([{ transform: 'translateX(' + x0 + 'px)', opacity: 1 - Math.min(Math.abs(x0) / w, 1) * 0.4 },
-      { transform: 'translateX(' + (-dir * w * 0.55) + 'px)', opacity: 0 }], { duration: 170, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
-    out.onfinish = out.oncancel = () => {
-      if (--left) return;
-      apply();
-      const els2 = [...document.querySelectorAll(want)];
-      if (!els2.length) { done(); return; }
-      let n = els2.length;
-      els2.forEach((el2) => {
-        const a = el2.animate([{ transform: 'translateX(' + (dir * w * 0.4) + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2, .8, .25, 1)' });
-        a.onfinish = a.oncancel = () => { if (!--n) done(); };
-      });
-    };
-  });
+  const speed = Math.max(Math.abs(v || 0), 0);
+  const ms = Math.round(Math.min(380, Math.max(dir ? 200 : 240, speed > 0.1 ? dist / speed * 1.6 : 320)));
+  const easing = speed > 0.1 ? 'cubic-bezier(.25, .8, .35, 1)' : 'cubic-bezier(.4, 0, .2, 1)';
+  let left = 0;
+  for (const p of panes) {
+    const moving = dir ? !!p.nb[dir] : true;
+    for (const el of pgEls(p)) {
+      const x0 = moving ? dx : 0, x1 = moving ? goal : 0;
+      tx(el, 0);
+      if (x0 === x1) continue;
+      left++;
+      const a = el.animate([{ transform: 'translate3d(' + x0 + 'px,0,0)' }, { transform: 'translate3d(' + x1 + 'px,0,0)' }], { duration: ms, easing, fill: 'forwards' });
+      anims.push(a);
+      a.onfinish = a.oncancel = () => { if (!--left) commit(); };
+    }
+  }
+  if (!left) commit();
+}
+// листнуть кнопкой: на dir (+1 вперёд, −1 назад), to — куда (по умолчанию соседнее)
+function slide(dir, to) {
+  const z = mainZone();
+  if (!z || SLIDING) return;
+  if (to === undefined) to = z.step(z.cur(), dir);
+  if (to === z.cur()) return;
+  const panes = REDUCED() ? [] : pgBuild(z, { [dir]: to });
+  pgFinish(z, panes, dir, to, 0, 0);
 }
 (() => {
   let s = null;
@@ -1596,38 +1660,44 @@ function slide(dir, go, sel) {
     if (SLIDING || SHEETS.length || e.touches.length !== 1 || !e.target.closest) return;
     const z = zonesOf(TAB).find((x) => e.target.closest(x.area));
     if (!z) return;
-    const els = [...document.querySelectorAll(z.drag)];
-    if (!els.length) return;
-    const t = e.touches[0];
-    s = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, mode: 0, z, els };
+    const t = e.touches[0], cur = z.cur();
+    s = { x: t.clientX, y: t.clientY, dx: 0, mode: 0, z, pts: [[Date.now(), t.clientX]] };
+    // соседей ставим сразу при касании: пока палец сдвинется, они уже готовы — лента не дёргается в начале
+    s.to = { 1: z.step(cur, 1), '-1': z.step(cur, -1) };
+    s.panes = REDUCED() ? [] : pgBuild(z, s.to);
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
     if (!s) return;
     const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
     if (!s.mode) {
-      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) s.mode = 1;
-      else if (Math.abs(dy) > 10) { s = null; return; }
+      if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+        s.mode = 1;
+        s.x0 = dx; // без рывка: лента начинает с того места, где палец сейчас
+      } else if (Math.abs(dy) > 10) { pgClear(s.panes); s = null; return; }
       else return;
     }
     e.preventDefault();
-    s.dx = dx;
-    const w = s.els[0].offsetWidth || window.innerWidth;
-    s.els.forEach((el) => { el.style.transform = 'translateX(' + dx + 'px)'; el.style.opacity = String(1 - Math.min(Math.abs(dx) / w, 1) * 0.4); });
+    s.dx = dx - s.x0;
+    s.pts.push([Date.now(), t.clientX]);
+    if (s.pts.length > 6) s.pts.shift();
+    pgMove(s.panes, s.dx);
   }, { passive: false });
   const end = (e) => {
-    if (!s || s.mode !== 1) { s = null; return; }
-    const { els, dx, z } = s, fast = Math.abs(dx) > 30 && Date.now() - s.t < 260, w = window.innerWidth;
+    const g = s;
     s = null;
+    if (!g) return;
+    if (g.mode !== 1) { pgClear(g.panes); return; }
     SWIPED = Date.now();
-    if (e.type === 'touchend' && (Math.abs(dx) > w * 0.22 || fast)) {
-      const dir = dx < 0 ? 1 : -1;
-      slide(dir, () => z.go(dir), moveSel(z, dir));
-      return;
+    const p0 = g.pts[0], p1 = g.pts[g.pts.length - 1], dt = Math.max(p1[0] - p0[0], 1);
+    const v = Date.now() - p1[0] > 90 ? 0 : (p1[1] - p0[1]) / dt; // палец остановился перед тем, как отпустить, — скорости нет
+    const W = g.panes.length ? g.panes[0].w : window.innerWidth;
+    let dir = 0;
+    if (e.type === 'touchend') {
+      if (Math.abs(v) > 0.35 && Math.abs(g.dx) > 16) dir = v < 0 ? 1 : -1;
+      else if (Math.abs(g.dx) > W * 0.33) dir = g.dx < 0 ? 1 : -1;
     }
-    els.forEach((el) => {
-      if (el.animate && !REDUCED()) el.animate([{ transform: 'translateX(' + dx + 'px)', opacity: el.style.opacity }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2, .8, .25, 1)' });
-      el.style.transform = ''; el.style.opacity = '';
-    });
+    if (dir && (dir === 1 ? g.dx > 0 : g.dx < 0)) dir = 0; // палец повернул назад — остаёмся
+    pgFinish(g.z, g.panes, dir, dir ? g.to[dir] : null, g.dx, v);
   };
   document.addEventListener('touchend', end);
   document.addEventListener('touchcancel', end);
@@ -1679,26 +1749,44 @@ function closeSheet(all) {
   if (all && SHEETS.length) closeSheet(true);
 }
 ACT['sheet-close'] = () => closeSheet();
-// Окно можно смахнуть вниз за заголовок.
+// Окно смахивается вниз — за заголовок или за любое место, если его содержимое прокручено до верха.
+// Фон темнеет и светлеет вместе с пальцем; быстрый взмах вниз закрывает и с небольшим ходом.
 function bindDrag(sh) {
-  const head = $('.sheet-h', sh.el), sheet = $('.sheet', sh.el);
-  let y0 = null, dy = 0;
-  head.addEventListener('touchstart', (e) => { if (e.touches.length === 1 && !e.target.closest('button')) { y0 = e.touches[0].clientY; dy = 0; } }, { passive: true });
-  head.addEventListener('touchmove', (e) => {
-    if (y0 === null) return;
-    dy = Math.max(0, e.touches[0].clientY - y0);
-    sh.el.classList.add('drag');
-    sheet.style.transform = 'translateY(' + dy + 'px)';
+  const sheet = $('.sheet', sh.el), bg = $('.sheet-bg', sh.el);
+  let g = null;
+  sheet.addEventListener('touchstart', (e) => {
+    g = null;
+    if (e.touches.length !== 1 || window.innerWidth >= 700) return;
+    const t = e.target, body = $('.sheet-b', sh.el), inHead = !!t.closest('.sheet-h');
+    if (!inHead && (t.closest('input, textarea, select, .hscroll') || (body && body.scrollTop > 0))) return;
+    g = { y0: e.touches[0].clientY, x0: e.touches[0].clientX, dy: 0, on: false, pts: [[Date.now(), e.touches[0].clientY]], head: inHead };
   }, { passive: true });
+  sheet.addEventListener('touchmove', (e) => {
+    if (!g) return;
+    const y = e.touches[0].clientY, dy = y - g.y0, dx = e.touches[0].clientX - g.x0;
+    if (!g.on) {
+      if (dy > 8 && dy > Math.abs(dx) * 1.2 && (g.head || $('.sheet-b', sh.el).scrollTop <= 0)) { g.on = true; g.base = dy; sh.el.classList.add('drag'); }
+      else if (Math.abs(dx) > 10 || dy < -6) { g = null; return; }
+      else return;
+    }
+    e.preventDefault();
+    g.dy = Math.max(0, dy - g.base);
+    g.pts.push([Date.now(), y]); if (g.pts.length > 6) g.pts.shift();
+    sheet.style.transform = 'translate3d(0,' + g.dy + 'px,0)';
+    bg.style.opacity = String(Math.max(0, 1 - g.dy / (sheet.offsetHeight || 600)));
+  }, { passive: false });
   const end = () => {
-    if (y0 === null) return;
-    y0 = null;
+    const d = g;
+    g = null;
+    if (!d || !d.on) return;
+    const p0 = d.pts[0], p1 = d.pts[d.pts.length - 1];
+    const v = Date.now() - p1[0] > 90 ? 0 : (p1[1] - p0[1]) / Math.max(p1[0] - p0[0], 1);
     sh.el.classList.remove('drag');
-    sheet.style.transform = '';
-    if (dy > 90 && SHEETS[SHEETS.length - 1] === sh) closeSheet();
+    sheet.style.transform = ''; bg.style.opacity = '';
+    if ((d.dy > 110 || (v > 0.45 && d.dy > 24)) && SHEETS[SHEETS.length - 1] === sh) closeSheet();
   };
-  head.addEventListener('touchend', end);
-  head.addEventListener('touchcancel', end);
+  sheet.addEventListener('touchend', end);
+  sheet.addEventListener('touchcancel', end);
 }
 // Вопрос с двумя кнопками → true / false.
 function ask(o) {
@@ -1730,7 +1818,7 @@ ACT.undo = () => { $('#toast').classList.remove('on'); undoLast(); };
 // ---------- нажатия и поля ----------
 document.addEventListener('click', (e) => {
   const el = e.target.closest('[data-a]');
-  if (!el || el.disabled) return;
+  if (!el || el.disabled || Date.now() - SWIPED < 350) return; // после свайпа касание не считается
   const fn = ACT[el.dataset.a];
   if (fn) fn(el, e);
 });
@@ -1824,21 +1912,37 @@ function weekHtml(d, today) {
 }
 const shownDay = () => (VIEW.tday && VIEW.tday !== todayStr() ? VIEW.tday : todayStr());
 const weekOf = (d) => Core.addDays(d, -Core.weekday(d));
-// что уезжает при переходе на день d: неделя — только если она другая
-const daySel = (d) => (weekOf(d) !== weekOf(shownDay()) ? '.week, #tswipe' : '#tswipe');
 const setDay = (d) => { VIEW.tday = d === todayStr() ? '' : d; };
-function showDay(d) {
-  const cur = shownDay();
-  if (d === cur) return;
-  slide(d > cur ? 1 : -1, () => setDay(d), daySel(d));
-}
-ACT['week-day'] = (el) => { if (Date.now() - SWIPED < 400) return; showDay(el.dataset.d); };
+const showDay = (d) => { const cur = shownDay(); if (d !== cur) slide(d > cur ? 1 : -1, d); };
+ACT['week-day'] = (el) => showDay(el.dataset.d);
 ACT['t-today'] = () => showDay(todayStr());
-// по полосе недели — на неделю (тот же день недели), по остальному экрану — на день
+// по полосе недели листаются только дни недели (на неделю, тот же день недели), дела ниже мягко сменяются;
+// по остальному экрану — на день: дела едут за пальцем, полоса недели — вместе с ними, если неделя другая
 SWIPES.today = [
-  { area: '.week', drag: '.week, #tswipe', top: true, go: (dir) => setDay(Core.addDays(shownDay(), 7 * dir)) },
-  { area: '#app', drag: '#tswipe', move: (dir) => daySel(Core.addDays(shownDay(), dir)), top: true, go: (dir) => setDay(Core.addDays(shownDay(), dir)) },
+  { area: '.week', cur: shownDay, step: (d, dir) => Core.addDays(d, 7 * dir), set: setDay,
+    panes: (f, t) => [['.week', weekHtml(t, todayStr())]], fade: ['.top > div:first-child', '#tswipe'] },
+  { area: '#app', cur: shownDay, step: (d, dir) => Core.addDays(d, dir), set: setDay,
+    panes: (f, t) => [['#tswipe', '<div class="swipe">' + dayBody(t) + '</div>'], ['.week', weekOf(t) !== weekOf(f) ? weekHtml(t, todayStr()) : null]],
+    fade: ['.top > div:first-child'] },
 ];
+
+// Плавность после перерисовки «Сегодня»: кольцо дорастает от прежнего значения,
+// дело, которое только что появилось в списке (отметили, сняли отметку), мягко проявляется.
+const TODAY_WAS = { day: '', off: null, keys: null };
+AFTER.push(() => {
+  const swipe = TAB === 'today' && $('#tswipe');
+  if (!swipe) { TODAY_WAS.day = ''; return; }
+  const day = shownDay(), same = TODAY_WAS.day === day, fg = $('.ring .fgc', swipe);
+  const off = fg ? parseFloat(fg.getAttribute('stroke-dashoffset')) : null;
+  const items = [...swipe.querySelectorAll('.task, .row')];
+  const key = (el) => el.dataset.a + ':' + el.dataset.id + ':' + ($('.go', el) ? $('.go', el).dataset.slot || '' : '') + ':' + (el.closest('section') ? $('h2', el.closest('section')).textContent : '');
+  const keys = new Set(items.map(key));
+  if (same && !REDUCED()) {
+    if (fg && TODAY_WAS.off != null && Math.abs(TODAY_WAS.off - off) > 0.5 && fg.animate) fg.animate([{ strokeDashoffset: TODAY_WAS.off }, { strokeDashoffset: off }], { duration: 650, easing: 'cubic-bezier(.3, .7, .25, 1)' });
+    if (TODAY_WAS.keys) for (const el of items) if (!TODAY_WAS.keys.has(key(el)) && el.animate) el.animate([{ opacity: 0, transform: 'translate3d(0,8px,0) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .8, .25, 1)' });
+  }
+  TODAY_WAS.day = day; TODAY_WAS.off = off; TODAY_WAS.keys = keys;
+});
 
 // карточка дела с круглой кнопкой-галочкой
 function taskHtml(o) {
@@ -1930,21 +2034,25 @@ function petBtn(pet) {
   return '<button type="button" class="top-btn top-pet' + (ph ? ' ph' : '') + '" data-a="pet" aria-label="' + esc(pet || 'Питомец') + '">' + (ph ? '<img src="' + ph + '" alt="">' : icon('cat')) + '</button>';
 }
 SCREENS.today = () => {
-  const today = todayStr(), d = shownDay(), a = Core.agenda(DOC, IDX, today), cats = Core.cats(DOC);
+  const today = todayStr(), d = shownDay();
   const pet = (DOC.pet.name || '').trim(), n = Core.diff(d, today);
   const name = n === 0 ? 'Сегодня' : n === 1 ? 'Завтра' : n === -1 ? 'Вчера' : Core.dayMonth(d);
   const eye = Core.WD_FULL[Core.weekday(d)] + (Math.abs(n) <= 1 ? ', ' + Core.dateText(d, today) : d.slice(0, 4) !== today.slice(0, 4) ? ', ' + d.slice(0, 4) : '');
   let h = '<header class="top"><div><div class="eyebrow">' + eye + '</div><h1' + (n ? ' class="dh"' : '') + '>' + name + '</h1></div><div class="top-r">'
     + (n ? '<button type="button" class="btn sm" data-a="t-today">Сегодня</button>' : '') + petBtn(pet) + '</div></header>';
-  h += weekHtml(d, today);
-
+  return h + '<div class="pager">' + weekHtml(d, today) + '</div><div class="pager"><div class="swipe" id="tswipe">' + dayBody(d) + '</div></div>';
+};
+// что под неделей: дела дня d
+function dayBody(d) {
+  const today = todayStr(), cats = Core.cats(DOC), pet = (DOC.pet.name || '').trim(), n = Core.diff(d, today);
   if (!cats.length) {
-    return h + '<div class="swipe" id="tswipe"><div class="empty"><div class="art">' + icon('paw') + '</div><h3>Начнём с первой категории</h3>'
+    return '<div class="empty"><div class="art">' + icon('paw') + '</div><h3>Начнём с первой категории</h3>'
       + '<p>Что нужно делать для ' + (pet ? esc(pet) : 'питомца') + '? Выберите из готовых или придумайте свою — всё можно изменить.</p>'
       + '<div class="chips">' + presetChips(new Set()) + '</div>'
-      + '<button type="button" class="btn pri wide" data-a="cat-new">' + icon('plus', 'bold') + 'Своя категория</button></div></div>';
+      + '<button type="button" class="btn pri wide" data-a="cat-new">' + icon('plus', 'bold') + 'Своя категория</button></div>';
   }
-  if (n) return h + '<div class="swipe" id="tswipe">' + otherDay(d, today) + '</div>';
+  if (n) return otherDay(d, today);
+  const a = Core.agenda(DOC, IDX, today);
 
   const soon = a.soon.filter((x) => !x.visit);
   const dosesLeft = a.doses.filter((x) => !x.rec).length;
@@ -1985,8 +2093,8 @@ SCREENS.today = () => {
   c += '<section><div class="sec-h"><h2>' + (free.length ? 'По необходимости' : 'Категории') + '</h2></div><div class="chips">'
     + free.map((x) => '<button type="button" class="chip" data-a="cat" data-id="' + x.id + '">' + badgeHtml(x) + '<span>' + esc(x.name) + '</span></button>').join('')
     + '<button type="button" class="chip add" data-a="cat-pick">' + icon('plus') + '<span>Категория</span></button></div></section>';
-  return h + '<div class="swipe" id="tswipe">' + c + '</div>';
-};
+  return c;
+}
 
 // Подсказка сверху: поставить на экран «Домой» или включить напоминания. Закрывается крестиком навсегда.
 function bannerHtml() {
@@ -2014,24 +2122,28 @@ ACT.dose = (el) => {
 
 /* ===== js/55-cal.js ===== */
 // Экран «Календарь»: месяц (сделанное — точками, запланированное — пунктирным кружком). Касание дня открывает его в «Сегодня».
-// Месяцы листаются пальцем и стрелками: месяц едет за пальцем.
+// Месяцы листаются лентой: пальцем (соседний месяц въезжает за пальцем) и стрелками.
 const monthStart = (ym) => ym + '-01';
 const monthShift = (ym, n) => Core.addMonths(monthStart(ym), n).slice(0, 7);
 
 SCREENS.cal = () => {
   const today = todayStr();
   if (!VIEW.month) VIEW.month = today.slice(0, 7);
-  const ym = VIEW.month, first = monthStart(ym), open = shownDay();
-  const lead = Core.weekday(first), len = Core.diff(Core.addMonths(first, 1), first);
-  const weeks = Math.ceil((lead + len) / 7);
-  const from = Core.addDays(first, -lead), to = Core.addDays(from, weeks * 7 - 1);
-  const marks = Core.marks(DOC, IDX, from, to, today);
+  const ym = VIEW.month;
 
   let h = '<header class="cal-top"><h1>' + Core.MONTHS[+ym.slice(5) - 1] + ' <small>' + ym.slice(0, 4) + '</small></h1>'
     + (ym !== today.slice(0, 7) ? '<button type="button" class="btn sm" data-a="cal-today">Сегодня</button>' : '')
     + '<button type="button" class="top-btn" data-a="cal-move" data-n="-1" aria-label="Предыдущий месяц">' + icon('chevL') + '</button>'
     + '<button type="button" class="top-btn" data-a="cal-move" data-n="1" aria-label="Следующий месяц">' + icon('chevR') + '</button></header>';
-  h += '<div class="cal-box"><div class="cal" id="cal"><div class="cal-wd">' + Core.WD_SHORT.map((w, i) => '<span' + (i > 4 ? ' class="we"' : '') + '>' + w + '</span>').join('') + '</div><div class="cal-g">';
+  return h + '<div class="cal-box"><div class="pager">' + calGrid(ym, 'cal') + '</div><p class="cal-tip">Коснитесь дня, чтобы открыть его</p></div>';
+};
+// сетка месяца — всегда 6 недель, чтобы соседние месяцы были одной высоты и лента листалась ровно
+function calGrid(ym, id) {
+  const today = todayStr(), first = monthStart(ym), open = shownDay();
+  const lead = Core.weekday(first), weeks = 6;
+  const from = Core.addDays(first, -lead), to = Core.addDays(from, weeks * 7 - 1);
+  const marks = Core.marks(DOC, IDX, from, to, today);
+  let h = '<div class="cal"' + (id ? ' id="' + id + '"' : '') + '><div class="cal-wd">' + Core.WD_SHORT.map((w, i) => '<span' + (i > 4 ? ' class="we"' : '') + '>' + w + '</span>').join('') + '</div><div class="cal-g">';
   for (let i = 0; i < weeks * 7; i++) {
     const d = Core.addDays(from, i), m = marks[d];
     let cls = 'cd', style = '';
@@ -2049,9 +2161,8 @@ SCREENS.cal = () => {
     }
     h += '<button type="button" class="' + cls + '" data-a="cal-day" data-d="' + d + '"' + style + ' aria-label="' + Core.dayMonth(d) + '"><span class="n">' + +d.slice(8) + '</span>' + dotsHtml(m) + '</button>';
   }
-  h += '</div></div><p class="cal-tip">Коснитесь дня, чтобы открыть его</p></div>';
-  return h;
-};
+  return h + '</div></div>';
+}
 
 ACT['cal-day'] = (el) => {
   const d = el.dataset.d;
@@ -2059,8 +2170,9 @@ ACT['cal-day'] = (el) => {
   go('today');
 };
 ACT['cal-move'] = (el) => slide(+el.dataset.n);
-ACT['cal-today'] = () => { const now = todayStr().slice(0, 7); slide(VIEW.month < now ? 1 : -1, () => { VIEW.month = now; }); };
-SWIPES.cal = { area: '#cal', drag: '#cal', go: (dir) => { VIEW.month = monthShift(VIEW.month, dir); } };
+ACT['cal-today'] = () => { const now = todayStr().slice(0, 7); if (VIEW.month !== now) slide(VIEW.month < now ? 1 : -1, now); };
+SWIPES.cal = { area: '#cal', cur: () => VIEW.month, step: (m, dir) => monthShift(m, dir), set: (m) => { VIEW.month = m; },
+  panes: (f, t) => [['#cal', calGrid(t)]], fade: ['.cal-top h1'] };
 
 /* ===== js/60-history.js ===== */
 // Экран «История»: всё сделанное списком по месяцам, с отбором по категории.
@@ -2135,15 +2247,8 @@ SCREENS.set = () => {
     + (DOC.set.tz && deviceTz() && DOC.set.tz !== deviceTz() ? setRow({ a: 'tz-fix', ic: 'clock', c: COLOR.peach, title: 'Вы в другом часовом поясе', sub: 'Перевести напоминания на время этого телефона' }) : '')
     + '</div><p class="fhint" style="margin-top:10px">Когда и за сколько дней напоминать — настраивается в каждой категории. Включаются напоминания на каждом телефоне отдельно.</p></section>';
 
-  const fam = famCode();
-  h += '<section><div class="sec-h"><h2>Общий доступ</h2></div><div class="rows set">'
-    + setRow({ a: 'share', ic: 'users', c: COLOR.mint, title: 'Журнал на двоих', sub: fam ? (Sync.ok === false ? 'Нет связи — изменения отправятся позже' : 'Подключён') : 'Вести записи с двух телефонов' })
-    + '</div></section>';
-
-  h += '<section><div class="sec-h"><h2>Данные</h2></div><div class="rows set">'
-    + setRow({ a: 'export', ic: 'download', c: COLOR.snow, title: 'Сохранить копию', sub: 'Все записи одним файлом' })
-    + setRow({ a: 'import', ic: 'upload', c: COLOR.snow, title: 'Восстановить из копии', sub: 'Записи из файла добавятся к текущим' })
-    + '</div></section>';
+  // журнал на двоих и копии нужны редко — тихой строкой внизу, в окне «Ещё» (решение от 20.12.2026)
+  h += '<button type="button" class="more-link" data-a="set-more">Журнал на двоих и копия данных' + icon('chevR') + '</button>';
   h += '<p class="foot">Buskoved · версия ' + esc(VERSION) + '</p>';
   return h;
 };
@@ -2186,6 +2291,22 @@ function sheetPushHelp() {
 }
 ACT['push-help'] = sheetPushHelp;
 
+// ---------- «Ещё»: журнал на двоих и копия данных ----------
+ACT['set-more'] = () => {
+  openSheet({
+    title: 'Ещё', live: true,
+    body: () => {
+      const fam = famCode();
+      return '<div class="rows set">'
+        + setRow({ a: 'share', ic: 'users', c: COLOR.mint, title: 'Журнал на двоих', sub: fam ? (Sync.ok === false ? 'Нет связи — изменения отправятся позже' : 'Подключён') : 'Вести записи с двух телефонов' })
+        + '</div><div class="rows set" style="margin-top:14px">'
+        + setRow({ a: 'export', ic: 'download', c: COLOR.snow, title: 'Сохранить копию', sub: 'Все записи одним файлом' })
+        + setRow({ a: 'import', ic: 'upload', c: COLOR.snow, title: 'Восстановить из копии', sub: 'Записи из файла добавятся к текущим' })
+        + '</div>';
+    },
+  });
+};
+
 // ---------- журнал на двоих ----------
 ACT.share = () => {
   openSheet({
@@ -2200,7 +2321,7 @@ ACT.share = () => {
           + '<button type="button" class="btn wide ghost" style="margin-top:14px;color:var(--muted)" data-a="fam-leave">Отключить этот телефон</button>';
       }
       if (f.join) {
-        return '<p class="lead">Введите код с первого телефона: «Настройки» → «Журнал на двоих».</p>'
+        return '<p class="lead">Введите код с первого телефона: «Настройки» → «Журнал на двоих и копия данных».</p>'
           + '<input class="inp big code-inp" type="text" data-f="code" value="' + esc(f.code) + '" placeholder="XXXX-XXXX-XXXX" maxlength="20" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" data-enter="fam-join">'
           + '<button type="button" class="btn pri wide" style="margin-top:12px" data-a="fam-join"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'Подключаю…' : 'Подключиться') + '</button>';
       }
@@ -2264,7 +2385,7 @@ ACT.import = () => {
     if (!doc) { toast('Это не копия Buskoved'); return; }
     const n = Core.alive(doc.recs).length, c = Core.cats(doc).length, v = Core.alive(doc.visits).length;
     const ok = await ask({ title: 'Восстановить из копии?', text: 'В файле: категорий — ' + c + ', записей — ' + n + (v ? ', визитов — ' + v : '') + '. Они добавятся к тому, что есть сейчас; ничего не удалится.', ok: 'Восстановить' });
-    if (ok) { importDoc(doc); toast('Готово — записи из копии добавлены'); }
+    if (ok) { closeSheet(true); importDoc(doc); toast('Готово — записи из копии добавлены'); }
   });
   inp.click();
 };
@@ -2285,7 +2406,7 @@ ACT['intro-code'] = () => {
   openSheet({
     title: 'Подключиться к журналу',
     form: { code: '', busy: false },
-    body: (f) => '<p class="lead">Введите код с первого телефона: «Настройки» → «Журнал на двоих».</p>'
+    body: (f) => '<p class="lead">Введите код с первого телефона: «Настройки» → «Журнал на двоих и копия данных».</p>'
       + '<input class="inp big code-inp" type="text" data-f="code" value="' + esc(f.code) + '" placeholder="XXXX-XXXX-XXXX" maxlength="20" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" data-enter="fam-join">'
       + '<button type="button" class="btn pri wide" style="margin-top:12px" data-a="fam-join"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'Подключаю…' : 'Подключиться') + '</button>',
   });

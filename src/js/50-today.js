@@ -24,21 +24,37 @@ function weekHtml(d, today) {
 }
 const shownDay = () => (VIEW.tday && VIEW.tday !== todayStr() ? VIEW.tday : todayStr());
 const weekOf = (d) => Core.addDays(d, -Core.weekday(d));
-// что уезжает при переходе на день d: неделя — только если она другая
-const daySel = (d) => (weekOf(d) !== weekOf(shownDay()) ? '.week, #tswipe' : '#tswipe');
 const setDay = (d) => { VIEW.tday = d === todayStr() ? '' : d; };
-function showDay(d) {
-  const cur = shownDay();
-  if (d === cur) return;
-  slide(d > cur ? 1 : -1, () => setDay(d), daySel(d));
-}
-ACT['week-day'] = (el) => { if (Date.now() - SWIPED < 400) return; showDay(el.dataset.d); };
+const showDay = (d) => { const cur = shownDay(); if (d !== cur) slide(d > cur ? 1 : -1, d); };
+ACT['week-day'] = (el) => showDay(el.dataset.d);
 ACT['t-today'] = () => showDay(todayStr());
-// по полосе недели — на неделю (тот же день недели), по остальному экрану — на день
+// по полосе недели листаются только дни недели (на неделю, тот же день недели), дела ниже мягко сменяются;
+// по остальному экрану — на день: дела едут за пальцем, полоса недели — вместе с ними, если неделя другая
 SWIPES.today = [
-  { area: '.week', drag: '.week, #tswipe', top: true, go: (dir) => setDay(Core.addDays(shownDay(), 7 * dir)) },
-  { area: '#app', drag: '#tswipe', move: (dir) => daySel(Core.addDays(shownDay(), dir)), top: true, go: (dir) => setDay(Core.addDays(shownDay(), dir)) },
+  { area: '.week', cur: shownDay, step: (d, dir) => Core.addDays(d, 7 * dir), set: setDay,
+    panes: (f, t) => [['.week', weekHtml(t, todayStr())]], fade: ['.top > div:first-child', '#tswipe'] },
+  { area: '#app', cur: shownDay, step: (d, dir) => Core.addDays(d, dir), set: setDay,
+    panes: (f, t) => [['#tswipe', '<div class="swipe">' + dayBody(t) + '</div>'], ['.week', weekOf(t) !== weekOf(f) ? weekHtml(t, todayStr()) : null]],
+    fade: ['.top > div:first-child'] },
 ];
+
+// Плавность после перерисовки «Сегодня»: кольцо дорастает от прежнего значения,
+// дело, которое только что появилось в списке (отметили, сняли отметку), мягко проявляется.
+const TODAY_WAS = { day: '', off: null, keys: null };
+AFTER.push(() => {
+  const swipe = TAB === 'today' && $('#tswipe');
+  if (!swipe) { TODAY_WAS.day = ''; return; }
+  const day = shownDay(), same = TODAY_WAS.day === day, fg = $('.ring .fgc', swipe);
+  const off = fg ? parseFloat(fg.getAttribute('stroke-dashoffset')) : null;
+  const items = [...swipe.querySelectorAll('.task, .row')];
+  const key = (el) => el.dataset.a + ':' + el.dataset.id + ':' + ($('.go', el) ? $('.go', el).dataset.slot || '' : '') + ':' + (el.closest('section') ? $('h2', el.closest('section')).textContent : '');
+  const keys = new Set(items.map(key));
+  if (same && !REDUCED()) {
+    if (fg && TODAY_WAS.off != null && Math.abs(TODAY_WAS.off - off) > 0.5 && fg.animate) fg.animate([{ strokeDashoffset: TODAY_WAS.off }, { strokeDashoffset: off }], { duration: 650, easing: 'cubic-bezier(.3, .7, .25, 1)' });
+    if (TODAY_WAS.keys) for (const el of items) if (!TODAY_WAS.keys.has(key(el)) && el.animate) el.animate([{ opacity: 0, transform: 'translate3d(0,8px,0) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .8, .25, 1)' });
+  }
+  TODAY_WAS.day = day; TODAY_WAS.off = off; TODAY_WAS.keys = keys;
+});
 
 // карточка дела с круглой кнопкой-галочкой
 function taskHtml(o) {
@@ -130,21 +146,25 @@ function petBtn(pet) {
   return '<button type="button" class="top-btn top-pet' + (ph ? ' ph' : '') + '" data-a="pet" aria-label="' + esc(pet || 'Питомец') + '">' + (ph ? '<img src="' + ph + '" alt="">' : icon('cat')) + '</button>';
 }
 SCREENS.today = () => {
-  const today = todayStr(), d = shownDay(), a = Core.agenda(DOC, IDX, today), cats = Core.cats(DOC);
+  const today = todayStr(), d = shownDay();
   const pet = (DOC.pet.name || '').trim(), n = Core.diff(d, today);
   const name = n === 0 ? 'Сегодня' : n === 1 ? 'Завтра' : n === -1 ? 'Вчера' : Core.dayMonth(d);
   const eye = Core.WD_FULL[Core.weekday(d)] + (Math.abs(n) <= 1 ? ', ' + Core.dateText(d, today) : d.slice(0, 4) !== today.slice(0, 4) ? ', ' + d.slice(0, 4) : '');
   let h = '<header class="top"><div><div class="eyebrow">' + eye + '</div><h1' + (n ? ' class="dh"' : '') + '>' + name + '</h1></div><div class="top-r">'
     + (n ? '<button type="button" class="btn sm" data-a="t-today">Сегодня</button>' : '') + petBtn(pet) + '</div></header>';
-  h += weekHtml(d, today);
-
+  return h + '<div class="pager">' + weekHtml(d, today) + '</div><div class="pager"><div class="swipe" id="tswipe">' + dayBody(d) + '</div></div>';
+};
+// что под неделей: дела дня d
+function dayBody(d) {
+  const today = todayStr(), cats = Core.cats(DOC), pet = (DOC.pet.name || '').trim(), n = Core.diff(d, today);
   if (!cats.length) {
-    return h + '<div class="swipe" id="tswipe"><div class="empty"><div class="art">' + icon('paw') + '</div><h3>Начнём с первой категории</h3>'
+    return '<div class="empty"><div class="art">' + icon('paw') + '</div><h3>Начнём с первой категории</h3>'
       + '<p>Что нужно делать для ' + (pet ? esc(pet) : 'питомца') + '? Выберите из готовых или придумайте свою — всё можно изменить.</p>'
       + '<div class="chips">' + presetChips(new Set()) + '</div>'
-      + '<button type="button" class="btn pri wide" data-a="cat-new">' + icon('plus', 'bold') + 'Своя категория</button></div></div>';
+      + '<button type="button" class="btn pri wide" data-a="cat-new">' + icon('plus', 'bold') + 'Своя категория</button></div>';
   }
-  if (n) return h + '<div class="swipe" id="tswipe">' + otherDay(d, today) + '</div>';
+  if (n) return otherDay(d, today);
+  const a = Core.agenda(DOC, IDX, today);
 
   const soon = a.soon.filter((x) => !x.visit);
   const dosesLeft = a.doses.filter((x) => !x.rec).length;
@@ -185,8 +205,8 @@ SCREENS.today = () => {
   c += '<section><div class="sec-h"><h2>' + (free.length ? 'По необходимости' : 'Категории') + '</h2></div><div class="chips">'
     + free.map((x) => '<button type="button" class="chip" data-a="cat" data-id="' + x.id + '">' + badgeHtml(x) + '<span>' + esc(x.name) + '</span></button>').join('')
     + '<button type="button" class="chip add" data-a="cat-pick">' + icon('plus') + '<span>Категория</span></button></div></section>';
-  return h + '<div class="swipe" id="tswipe">' + c + '</div>';
-};
+  return c;
+}
 
 // Подсказка сверху: поставить на экран «Домой» или включить напоминания. Закрывается крестиком навсегда.
 function bannerHtml() {

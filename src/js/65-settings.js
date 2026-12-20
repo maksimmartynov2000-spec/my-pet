@@ -22,15 +22,8 @@ SCREENS.set = () => {
     + (DOC.set.tz && deviceTz() && DOC.set.tz !== deviceTz() ? setRow({ a: 'tz-fix', ic: 'clock', c: COLOR.peach, title: 'Вы в другом часовом поясе', sub: 'Перевести напоминания на время этого телефона' }) : '')
     + '</div><p class="fhint" style="margin-top:10px">Когда и за сколько дней напоминать — настраивается в каждой категории. Включаются напоминания на каждом телефоне отдельно.</p></section>';
 
-  const fam = famCode();
-  h += '<section><div class="sec-h"><h2>Общий доступ</h2></div><div class="rows set">'
-    + setRow({ a: 'share', ic: 'users', c: COLOR.mint, title: 'Журнал на двоих', sub: fam ? (Sync.ok === false ? 'Нет связи — изменения отправятся позже' : 'Подключён') : 'Вести записи с двух телефонов' })
-    + '</div></section>';
-
-  h += '<section><div class="sec-h"><h2>Данные</h2></div><div class="rows set">'
-    + setRow({ a: 'export', ic: 'download', c: COLOR.snow, title: 'Сохранить копию', sub: 'Все записи одним файлом' })
-    + setRow({ a: 'import', ic: 'upload', c: COLOR.snow, title: 'Восстановить из копии', sub: 'Записи из файла добавятся к текущим' })
-    + '</div></section>';
+  // журнал на двоих и копии нужны редко — тихой строкой внизу, в окне «Ещё» (решение от 20.12.2026)
+  h += '<button type="button" class="more-link" data-a="set-more">Журнал на двоих и копия данных' + icon('chevR') + '</button>';
   h += '<p class="foot">Buskoved · версия ' + esc(VERSION) + '</p>';
   return h;
 };
@@ -73,6 +66,22 @@ function sheetPushHelp() {
 }
 ACT['push-help'] = sheetPushHelp;
 
+// ---------- «Ещё»: журнал на двоих и копия данных ----------
+ACT['set-more'] = () => {
+  openSheet({
+    title: 'Ещё', live: true,
+    body: () => {
+      const fam = famCode();
+      return '<div class="rows set">'
+        + setRow({ a: 'share', ic: 'users', c: COLOR.mint, title: 'Журнал на двоих', sub: fam ? (Sync.ok === false ? 'Нет связи — изменения отправятся позже' : 'Подключён') : 'Вести записи с двух телефонов' })
+        + '</div><div class="rows set" style="margin-top:14px">'
+        + setRow({ a: 'export', ic: 'download', c: COLOR.snow, title: 'Сохранить копию', sub: 'Все записи одним файлом' })
+        + setRow({ a: 'import', ic: 'upload', c: COLOR.snow, title: 'Восстановить из копии', sub: 'Записи из файла добавятся к текущим' })
+        + '</div>';
+    },
+  });
+};
+
 // ---------- журнал на двоих ----------
 ACT.share = () => {
   openSheet({
@@ -87,7 +96,7 @@ ACT.share = () => {
           + '<button type="button" class="btn wide ghost" style="margin-top:14px;color:var(--muted)" data-a="fam-leave">Отключить этот телефон</button>';
       }
       if (f.join) {
-        return '<p class="lead">Введите код с первого телефона: «Настройки» → «Журнал на двоих».</p>'
+        return '<p class="lead">Введите код с первого телефона: «Настройки» → «Журнал на двоих и копия данных».</p>'
           + '<input class="inp big code-inp" type="text" data-f="code" value="' + esc(f.code) + '" placeholder="XXXX-XXXX-XXXX" maxlength="20" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" data-enter="fam-join">'
           + '<button type="button" class="btn pri wide" style="margin-top:12px" data-a="fam-join"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'Подключаю…' : 'Подключиться') + '</button>';
       }
@@ -151,7 +160,7 @@ ACT.import = () => {
     if (!doc) { toast('Это не копия Buskoved'); return; }
     const n = Core.alive(doc.recs).length, c = Core.cats(doc).length, v = Core.alive(doc.visits).length;
     const ok = await ask({ title: 'Восстановить из копии?', text: 'В файле: категорий — ' + c + ', записей — ' + n + (v ? ', визитов — ' + v : '') + '. Они добавятся к тому, что есть сейчас; ничего не удалится.', ok: 'Восстановить' });
-    if (ok) { importDoc(doc); toast('Готово — записи из копии добавлены'); }
+    if (ok) { closeSheet(true); importDoc(doc); toast('Готово — записи из копии добавлены'); }
   });
   inp.click();
 };
@@ -172,7 +181,7 @@ ACT['intro-code'] = () => {
   openSheet({
     title: 'Подключиться к журналу',
     form: { code: '', busy: false },
-    body: (f) => '<p class="lead">Введите код с первого телефона: «Настройки» → «Журнал на двоих».</p>'
+    body: (f) => '<p class="lead">Введите код с первого телефона: «Настройки» → «Журнал на двоих и копия данных».</p>'
       + '<input class="inp big code-inp" type="text" data-f="code" value="' + esc(f.code) + '" placeholder="XXXX-XXXX-XXXX" maxlength="20" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" data-enter="fam-join">'
       + '<button type="button" class="btn pri wide" style="margin-top:12px" data-a="fam-join"' + (f.busy ? ' disabled' : '') + '>' + (f.busy ? 'Подключаю…' : 'Подключиться') + '</button>',
   });

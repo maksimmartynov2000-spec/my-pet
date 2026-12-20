@@ -113,7 +113,7 @@ function demo() {
   const tap = async (page, sel, wait) => { await page.locator(sel).first().click(); await page.waitForTimeout(wait === undefined ? 420 : wait); };
   const text = (page, sel) => page.locator(sel).first().innerText();
   const has = async (page, sel, t) => (await page.locator(sel).filter({ hasText: t }).count()) > 0;
-  const tab = (page, id) => tap(page, `#tabs [data-a="tab"][data-id="${id}"]`, 250);
+  const tab = (page, id) => tap(page, `#tabs [data-a="tab"][data-id="${id}"]`, 450);
   // настоящий свайп пальцем (касания через протокол браузера)
   async function swipe(page, x0, y, x1) {
     const c = await page.context().newCDPSession(page), steps = 10;
@@ -123,6 +123,19 @@ function demo() {
     await page.waitForTimeout(800);
     await c.detach();
   }
+  // палец ведёт, но ещё не отпущен: что видно посреди жеста
+  async function midDrag(page, x0, y, x1, look) {
+    const c = await page.context().newCDPSession(page), steps = 8;
+    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y }] });
+    for (let i = 1; i <= steps; i++) { await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + (x1 - x0) * i / steps, y }] }); await page.waitForTimeout(16); }
+    await page.waitForTimeout(150);
+    const r = await page.evaluate('(() => { const moved = ' + moved.toString() + '; return (' + look.toString() + ')(); })()');
+    await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(800);
+    await c.detach();
+    return r;
+  }
+  const moved = (sel) => { const el = document.querySelector(sel); return !!el && /translate/.test(el.style.transform); };
   const h1 = (page) => text(page, '#app h1');
   const weekY = async (page) => { const b = await page.locator('.week').boundingBox(); return Math.round(b.y + b.height / 2); };
   const shownD = (page) => page.evaluate(() => shownDay());
@@ -209,7 +222,7 @@ function demo() {
     await closeAll(page);
     await tap(page, '[data-a="pet"]'); await audit(page, name + ' питомец'); await shot(page, name + '-pet');
     await closeAll(page);
-    await tab(page, 'set'); await tap(page, '[data-a="share"]'); await audit(page, name + ' журнал на двоих'); await shot(page, name + '-share');
+    await tab(page, 'set'); await tap(page, '[data-a="set-more"]'); await tap(page, '[data-a="share"]'); await audit(page, name + ' журнал на двоих'); await shot(page, name + '-share');
     await closeAll(page);
     await ctx.close();
     const e = await open({ w, h, clock: true });
@@ -288,6 +301,13 @@ function demo() {
     ok(await h1(page) === 'Вчера', 'свайп вправо — назад, вчерашний день');
     await swipe(page, 200, 520, 170);
     ok(await h1(page) === 'Вчера', 'короткое движение день не меняет');
+    // посреди жеста: по дню — дела едут, рядом виден соседний день; по неделе — едут только дни недели
+    const midDay = await midDrag(page, 330, 520, 200, () => ({ body: moved('#tswipe'), nb: document.querySelectorAll('.pager > .swipe.pg-nb').length, top: moved('.top') }));
+    ok(midDay.body && midDay.nb >= 1 && !midDay.top, 'свайп по дню: дела едут за пальцем, рядом соседний день, шапка на месте');
+    ok(await h1(page) === 'Вчера', 'не дотянули — день остался прежним');
+    const midWeek = await midDrag(page, 330, await weekY(page), 200, () => ({ week: moved('.week:not(.pg-nb)'), body: moved('#tswipe'), nb: document.querySelectorAll('.week.pg-nb').length }));
+    ok(midWeek.week && !midWeek.body && midWeek.nb >= 1, 'свайп по неделе: едут только дни недели, дела на месте');
+    ok(await page.locator('.pg-nb').count() === 0, 'после жеста соседей не остаётся');
     // полоса недели: свайп — на неделю вперёд и назад, тот же день недели, касание дня после свайпа не срабатывает
     const wd0 = await page.evaluate(() => [...document.querySelectorAll('.wd')].map((b) => b.dataset.d).join());
     await swipe(page, 340, await weekY(page), 50);
@@ -314,6 +334,8 @@ function demo() {
     ok(await page.locator('.cd.plan').count() >= 1 && await page.evaluate(() => VIEW.month) !== ym, 'через три месяца в календаре виден следующий срок');
     await swipe(page, 60, 400, 330);
     ok(await page.evaluate((m) => VIEW.month === Core.addMonths(m + '-01', 2).slice(0, 7), ym), 'месяц листается пальцем');
+    const midCal = await midDrag(page, 330, 400, 200, () => ({ cal: moved('#cal'), nb: document.querySelectorAll('.cal.pg-nb').length, n: document.querySelectorAll('#cal .cd').length }));
+    ok(midCal.cal && midCal.nb >= 1 && midCal.n === 42, 'посреди свайпа рядом виден соседний месяц, в месяце всегда 6 недель');
     await tap(page, '[data-a="cal-today"]', 700);
     ok(await page.locator('.cd.now').count() === 1, '«Сегодня» возвращает к текущему месяцу');
     if (yest.slice(0, 7) === today.slice(0, 7)) {
@@ -391,6 +413,18 @@ function demo() {
     await closeAll(page); await tab(page, 'set');
     ok(await has(page, '.foot', 'версия 1'), 'в настройках — номер версии числом');
 
+    // «Общий доступ» и «Данные» не на виду — в окне «Ещё» внизу настроек
+    ok(!(await has(page, '#app h2', 'Общий доступ')) && !(await has(page, '#app h2', 'Данные')) && await page.locator('#app [data-a="share"], #app [data-a="export"]').count() === 0, 'в настройках нет разделов «Общий доступ» и «Данные»');
+    await tap(page, '[data-a="set-more"]');
+    ok(await has(page, '.sheet-wrap.on', 'Журнал на двоих') && await has(page, '.sheet-wrap.on', 'Сохранить копию'), 'журнал на двоих и копия — в окне «Ещё»');
+    { // окно смахивается вниз пальцем за содержимое
+      const bx = await page.locator('.sheet-wrap.on .sheet').boundingBox(), c = await page.context().newCDPSession(page), x = bx.x + bx.width / 2, y = bx.y + 90;
+      await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+      for (let i = 1; i <= 10; i++) { await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y + i * 22 }] }); await page.waitForTimeout(16); }
+      await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await page.waitForTimeout(500); await c.detach();
+      ok(await page.locator('.sheet-wrap.on').count() === 0, 'окно смахивается вниз пальцем');
+      await tap(page, '[data-a="set-more"]');
+    }
     // копия в файл и обратно
     const dl = page.waitForEvent('download');
     await tap(page, '[data-a="export"]', 100);
@@ -414,7 +448,7 @@ function demo() {
   console.log('Два телефона:');
   {
     const A = await open({ doc: demo(), clock: true }), B = await open({ clock: true });
-    await tab(A.page, 'set'); await tap(A.page, '[data-a="share"]'); await tap(A.page, '[data-a="fam-new"]', 1200);
+    await tab(A.page, 'set'); await tap(A.page, '[data-a="set-more"]'); await tap(A.page, '[data-a="share"]'); await tap(A.page, '[data-a="fam-new"]', 1200);
     const code = (await text(A.page, '.code-box b')).trim();
     ok(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/.test(code), 'первый телефон получил код семьи');
     ok(await A.page.evaluate(() => store.get('dirty') === false && store.get('seq') > 0), 'журнал первого телефона ушёл на сервер');
@@ -436,8 +470,9 @@ function demo() {
     apiDown = true;
     await tap(A.page, '.task[data-id="cat03"] .go', 2600);
     ok(await A.page.evaluate(() => store.get('dirty') === true && Sync.ok === false), 'без связи правка остаётся на телефоне и ждёт');
-    await tab(A.page, 'set');
-    ok(await has(A.page, '.rows', 'Нет связи'), 'в настройках сказано, что связи нет');
+    await tab(A.page, 'set'); await tap(A.page, '[data-a="set-more"]');
+    ok(await has(A.page, '.sheet-wrap.on .rows', 'Нет связи'), 'в «Настройки → Ещё» сказано, что связи нет');
+    await closeAll(A.page);
     apiDown = false;
     await A.page.evaluate(() => Sync.run()); await A.page.waitForTimeout(700);
     ok(await A.page.evaluate(() => store.get('dirty') === false), 'связь вернулась — правка ушла');
@@ -458,7 +493,7 @@ function demo() {
     ok(await A.page.evaluate(() => Core.canon(DOC)) === await B.page.evaluate(() => Core.canon(DOC)) && await A.page.evaluate(() => IDX.last.cat05 === '2026-12-19' && IDX.last.cat08 === '2026-12-19'), 'одновременные правки с двух телефонов объединились');
     ok(![...kvMap.keys(), ...kvMap.values()].some((x) => x.includes(code.replace(/-/g, ''))), 'на сервере код семьи не хранится');
     // отключить телефон
-    await tab(B.page, 'set'); await tap(B.page, '[data-a="share"]'); await tap(B.page, '[data-a="fam-leave"]'); await tap(B.page, '[data-a="ask-yes"]', 600);
+    await tab(B.page, 'set'); await tap(B.page, '[data-a="set-more"]'); await tap(B.page, '[data-a="share"]'); await tap(B.page, '[data-a="fam-leave"]'); await tap(B.page, '[data-a="ask-yes"]', 600);
     ok(await B.page.evaluate(() => !famCode() && Core.cats(DOC).length === 8), 'телефон отключается от журнала, записи на нём остаются');
     await A.ctx.close(); await B.ctx.close();
   }
