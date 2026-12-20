@@ -450,9 +450,10 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
 .sp-bar i { display: block; height: 100%; border-radius: 2px; background: linear-gradient(90deg, #FFA9C4, #9CCBFF); transform-origin: 0 50%; transform: scaleX(0); }
 .sp-hint { font-size: clamp(16px, 2.600vmin, 21px); font-weight: 600; color: #F6F6F8; margin-top: 14px; opacity: 0; transition: opacity .6s ease; }
 #splash.can .sp-hint { opacity: .92; }
-.sp-paw { position: absolute; left: 50%; bottom: 0; width: var(--W, 170px); height: calc(var(--W, 170px) * 6.364); margin-left: calc(var(--W, 170px) / -2); transform: translateY(var(--hide, 100%)); will-change: transform; }
-.sp-paw-in { width: 100%; height: 100%; transform-origin: 50% 60%; }
-.sp-paw svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 -6px 24px rgba(0, 0, 0, .35)); }
+.sp-paw { position: absolute; left: 50%; top: 0; width: var(--W, 150px); height: calc(var(--W, 150px) * 300 / 220); margin-left: calc(var(--W, 150px) / -2); transform: translateY(var(--tap, 30vh)); will-change: transform; }
+.sp-paw-in { width: 100%; height: 100%; transform-origin: 50% 36%; opacity: 0; will-change: transform, opacity; }
+.sp-paw svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 8px 22px rgba(0, 0, 0, .38)); }
+.sp-lit { opacity: 0; }
 
 #splash.run .sp-glow { animation: sp-glow 1.6s ease .1s both; }
 #splash.run .sp-dash { animation: sp-dash-in .8s ease .7s both, sp-off .3s ease 3.300s forwards; }
@@ -465,6 +466,7 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
 #splash.run .sp-bar i { animation: sp-fill 9.200s linear .6s both; }
 #splash.run .sp-paw { animation: sp-paw 10s linear both; }
 #splash.run .sp-paw-in { animation: sp-press 10s linear both; }
+#splash.run .sp-lit { animation: sp-lit 10s linear both; }
 @keyframes sp-glow { from { opacity: 0; } to { opacity: .2; } }
 @keyframes sp-on { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sp-off { from { opacity: 1; } to { opacity: 0; } }
@@ -473,29 +475,40 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
 @keyframes sp-ripple { 0% { opacity: .7; transform: scale(.9); } 100% { opacity: 0; transform: scale(2.100); } }
 @keyframes sp-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes sp-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-/* лапка: выглядывает → тянется к кружку → нажимает → уходит вниз и остаётся выглядывать */
+/* лапка, как кошка лапой по стеклу: подходит из глубины → касается кружка, ещё раз (остаётся след) →
+   соскальзывает вниз и выглядывает из-под края экрана → машет */
 @keyframes sp-paw {
-  0%, 4% { transform: translateY(var(--hide)); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
-  15% { transform: translateY(calc(var(--rest) - 14px)); animation-timing-function: ease-in-out; }
-  19%, 23% { transform: translateY(var(--rest)); animation-timing-function: cubic-bezier(.5, 0, .2, 1); }
-  32.500% { transform: translateY(var(--tap)); }
-  36% { transform: translateY(var(--tap)); animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
-  48%, 100% { transform: translateY(var(--rest)); }
+  0%, 37% { transform: translateY(var(--tap)); animation-timing-function: cubic-bezier(.45, 0, .25, 1); }
+  47.500% { transform: translateY(calc(var(--rest) + 10px)); animation-timing-function: ease-out; }
+  51%, 100% { transform: translateY(var(--rest)); }
 }
 @keyframes sp-press {
-  0%, 31.500% { transform: none; }
-  33.500% { transform: scale(.955); }
-  36%, 68% { transform: none; }
-  71% { transform: rotate(-5deg); }
-  74% { transform: rotate(5deg); }
-  77% { transform: rotate(-3deg); }
-  80%, 100% { transform: none; }
+  0%, 10% { opacity: 0; transform: translate(16%, 30%) scale(.3) rotate(-18deg); animation-timing-function: cubic-bezier(.4, 0, .9, .6); }
+  23.500% { opacity: 1; transform: translate(2%, 4%) scale(.9) rotate(-5deg); animation-timing-function: cubic-bezier(.3, .4, .6, 1); }
+  26.500% { opacity: 1; transform: none; animation-timing-function: ease-out; }
+  28.500%, 30.500% { opacity: 1; transform: scale(.93); animation-timing-function: cubic-bezier(.6, 0, .9, .5); }
+  32.500% { opacity: 1; transform: scale(1.03, .975); }
+  36% { opacity: 1; transform: scale(1.03, .975); animation-timing-function: ease-out; }
+  38%, 68% { opacity: 1; transform: none; }
+  71% { opacity: 1; transform: rotate(-6deg); }
+  74% { opacity: 1; transform: rotate(6deg); }
+  77% { opacity: 1; transform: rotate(-3deg); }
+  80%, 100% { opacity: 1; transform: none; }
+}
+/* подушечки светлеют, когда прижаты к стеклу */
+@keyframes sp-lit {
+  0%, 25.500% { opacity: 0; }
+  26.500% { opacity: .55; }
+  28.500%, 31.500% { opacity: 0; }
+  32.500%, 36% { opacity: .9; }
+  41%, 100% { opacity: 0; }
 }
 /* «Уменьшение движения» и готовый кадр: сразу последняя картинка */
 #splash.still .sp-glow { opacity: .2; }
 #splash.still .sp-solid, #splash.still .sp-print, #splash.still .sp-title, #splash.still .sp-sub, #splash.still .sp-bar { opacity: 1; }
 #splash.still .sp-bar i { transform: none; }
 #splash.still .sp-paw { transform: translateY(var(--rest)); }
+#splash.still .sp-paw-in { opacity: 1; }
 #splash.still, #splash.still .sp-hint { transition: none; }
 
 @media (prefers-reduced-motion: reduce) {
