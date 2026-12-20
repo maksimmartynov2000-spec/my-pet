@@ -78,7 +78,10 @@ h1, h2, h3, p { margin: 0; }
 .top-pet.ph { box-shadow: 0 0 0 2px var(--pink); }
 /* листание пальцем: по вертикали прокручивает браузер, по горизонтали — мы */
 .top, .week, #tswipe, .cal { touch-action: pan-y; }
-.week, #tswipe, #cal { will-change: transform; }
+/* лента: блок и его сосед на время жеста; по бокам обрезается у края экрана */
+.pager { position: relative; overflow-x: clip; margin-left: -18px; margin-right: -18px; padding-left: 18px; padding-right: 18px; }
+.pager > .week, .pager > .swipe, .pager > .cal { will-change: transform; backface-visibility: hidden; }
+.pg-nb { pointer-events: none; }
 
 section { margin-bottom: 26px; }
 .sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 4px 10px; }
@@ -236,7 +239,8 @@ section { margin-bottom: 26px; }
 }
 .sheet-wrap.on .sheet-bg { opacity: 1; }
 .sheet-wrap.on .sheet { transform: none; }
-.sheet-wrap.drag .sheet { transition: none; }
+.sheet-wrap.drag .sheet, .sheet-wrap.drag .sheet-bg { transition: none; }
+.sheet { will-change: transform; }
 .sheet.full { height: calc(100dvh - var(--st) - 26px); }
 .sheet-h { flex: none; display: flex; align-items: center; gap: 8px; padding: 18px 12px 8px 20px; position: relative; min-height: 66px; }
 .sheet-h::before { content: ""; position: absolute; top: 8px; left: 50%; width: 40px; height: 5px; margin-left: -20px; border-radius: 3px; background: var(--line2); }
@@ -386,7 +390,10 @@ select { background: none; }
 .set-ic .ic { width: 20px; height: 20px; }
 .row .set-ic + .row-t b { font-weight: 550; }
 .rows.set .row + .row::before { left: 60px; }
-.foot { text-align: center; color: var(--muted); font-size: 13.500px; margin-top: 26px; }
+.more-link { display: flex; align-items: center; justify-content: center; gap: 2px; margin: 30px auto 0; min-height: 44px; padding: 0 14px; font-size: 15px; font-weight: 600; color: var(--muted); border-radius: 14px; }
+.more-link .ic { width: 18px; height: 18px; stroke-width: 2; }
+.more-link:active { background: var(--card); }
+.foot { text-align: center; color: var(--muted); font-size: 13.500px; margin-top: 6px; opacity: .8; }
 .code-box { text-align: center; padding: 22px 14px; border-radius: 22px; background: var(--card); margin-bottom: 12px; }
 .code-box b { display: block; font: 800 26px/1.2 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .08em; color: var(--text); }
 .code-box span { display: block; font-size: 14px; color: var(--muted); margin-top: 6px; }
@@ -431,6 +438,7 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
 
 @media (max-width: 350px) {
   #app { padding-left: 14px; padding-right: 14px; }
+  .pager { margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
   .top h1 { font-size: 30px; }
   .cal-top h1, .cal-top h1 small { font-size: 22px; white-space: nowrap; }
   #tabs { width: calc(100% - 16px); grid-template-columns: 1fr 1fr 56px 1fr 1fr; padding: 0 2px; }
