@@ -10,8 +10,9 @@
   // «раз в 5 минут» — будильник Durable Object (класс Clock в worker.js): все 5 расписаний cron бесплатного тарифа
   // уже заняты другими приложениями владельца
   "triggers": { "crons": [] },
-  "durable_objects": { "bindings": [{ "name": "CLOCK", "class_name": "Clock" }] },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Clock"] }],
+  // CLOCK — часы рассылки; FAM — очередь запросов семьи (по Durable Object на журнал)
+  "durable_objects": { "bindings": [{ "name": "CLOCK", "class_name": "Clock" }, { "name": "FAM", "class_name": "Family" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Clock"] }, { "tag": "v2", "new_sqlite_classes": ["Family"] }],
   // журналы семей, подписки телефонов, ключи VAPID, что уже отправлено
   "kv_namespaces": [{ "binding": "KV", "id": "d6f490a6d49f4075a83d24569e98e256" }]
 }

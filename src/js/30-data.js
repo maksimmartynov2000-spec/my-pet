@@ -165,6 +165,8 @@ const Sync = {
     clearTimeout(Sync.timer);
     Sync.timer = setTimeout(() => Sync.run(), 1500);
   },
+  // Обмен изменениями (версия 2): отправляем то, что правили после прошлой отправки (метка pushed),
+  // получаем то, что появилось на сервере после нашего прошлого обмена (номер seq).
   async run() {
     if (!famCode()) return false;
     if (Sync.state === 'busy') { Sync.again = true; return false; }
@@ -172,31 +174,28 @@ const Sync = {
     Sync.state = 'busy';
     const dirty = !!store.get('dirty', false);
     const sentAt = lastU;
-    let sentAt2 = sentAt;
-    const res = await api('/v1/sync', { rev: store.get('rev', ''), doc: dirty ? DOC : undefined });
+    const body = { v: 2, since: store.get('seq', 0) };
+    if (dirty) body.ch = Core.since(DOC, store.get('pushed', 0));
+    const res = await api('/v1/sync', body);
     Sync.state = 'idle';
     let changed = false;
-    if (res.ok) {
-      Sync.ok = true; Sync.at = Date.now();
-      if (res.data.doc) {
-        const remote = Core.clean(res.data.doc);
-        const before = Core.canon(DOC);
-        const merged = Core.merge(DOC, remote);
-        const after = Core.canon(merged);
-        if (after !== before) {
-          const mine = lastU;
-          DOC = merged; IDX = Core.index(DOC); store.set('doc', DOC); changed = true;
-          bumpU();
-          if (lastU !== mine && mine === sentAt) sentAt2 = lastU;
-        }
-        // сервер знает не всё, что есть у нас, — отправим ещё раз
-        store.set('dirty', after !== Core.canon(remote));
-      } else if (lastU === sentAt) store.set('dirty', false);
-      if (res.data.rev) store.set('rev', res.data.rev);
-      if (lastU !== sentAt2) store.set('dirty', true); // пока шёл обмен, здесь что-то изменили
-      // повторяем, пока сервер не узнает всё; но не бесконечно — вдруг что-то не сходится
-      if (store.get('dirty', false) && (lastU !== sentAt2 || ++Sync.loops < 4)) Sync.again = true;
-      if (!store.get('dirty', false)) Sync.loops = 0;
+    if (res.ok && typeof res.data.seq === 'number') {
+      Sync.ok = true; Sync.at = Date.now(); Sync.lost = false;
+      const meanwhile = lastU !== sentAt; // пока шёл обмен, здесь что-то изменили
+      let pushAll = false;
+      if (res.data.ch) {
+        const part = Core.cleanPart(res.data.ch);
+        // весь журнал сервера: вдруг у нас есть то, чего там нет (подключились к журналу, сервер начал заново)
+        if (res.data.full) pushAll = Core.apply(Core.merge(Core.empty(), part), DOC).length > 0;
+        if (Core.apply(DOC, part).length) { IDX = Core.index(DOC); bumpU(); store.set('doc', DOC); changed = true; }
+      }
+      store.set('seq', res.data.seq);
+      if (pushAll) store.set('pushed', 0);
+      else if (dirty) store.set('pushed', sentAt);
+      const left = meanwhile || pushAll;
+      store.set('dirty', left);
+      if (left && (meanwhile || ++Sync.loops < 4)) Sync.again = true;
+      if (!left) Sync.loops = 0;
     } else {
       Sync.ok = res.status === 404 ? null : false;
       if (res.status === 404) Sync.lost = true; // такого кода на сервере нет
@@ -210,20 +209,20 @@ const Sync = {
     if (famCode()) return true;
     const res = await api('/v1/new', { dev: DEV }, '');
     if (!res.ok || !res.data.code) return false;
-    store.set('fam', res.data.code); store.set('rev', ''); store.set('dirty', true);
+    store.set('fam', res.data.code); store.set('seq', 0); store.set('pushed', 0); store.set('dirty', true);
     await Sync.run();
     return true;
   },
   // Подключиться к журналу по коду. → 'ok' | 'none' (кода нет) | 'net' (нет связи)
   async join(code, replace) {
-    const res = await api('/v1/sync', { rev: '' }, code);
+    const res = await api('/v1/sync', { v: 2, since: 0 }, code);
     if (res.status === 404 || res.status === 401) return 'none';
-    if (!res.ok || !res.data.doc) return 'net';
-    const remote = Core.clean(res.data.doc);
+    if (!res.ok || !res.data.ch || typeof res.data.seq !== 'number') return 'net';
+    const remote = Core.clean(res.data.ch);
     if (remote.pet.name) { DOC.pet.u = 0; DOC.set.u = 0; } // кличка и пояс — из общего журнала
     DOC = replace ? remote : Core.merge(DOC, remote);
     IDX = Core.index(DOC); bumpU();
-    store.set('doc', DOC); store.set('fam', code); store.set('rev', res.data.rev || ''); store.set('started', true);
+    store.set('doc', DOC); store.set('fam', code); store.set('seq', res.data.seq); store.set('pushed', 0); store.set('started', true);
     store.set('dirty', !replace);
     Sync.ok = true; Sync.at = Date.now(); Sync.lost = false;
     if (!replace) Sync.soon();

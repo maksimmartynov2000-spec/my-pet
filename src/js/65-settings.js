@@ -133,7 +133,7 @@ ACT['code-send'] = () => { navigator.share({ text: 'Код для Buskoved: ' + 
 ACT['fam-leave'] = async () => {
   if (!(await ask({ title: 'Отключить этот телефон?', text: 'Записи останутся на телефоне, но перестанут обмениваться с другим. Напоминания здесь выключатся. Подключиться снова можно по тому же коду.', ok: 'Отключить', danger: true }))) return;
   if (Push.on()) await Push.disable();
-  store.del('fam'); store.del('rev'); store.set('dirty', false);
+  store.del('fam'); store.del('seq'); store.del('pushed'); store.set('dirty', false);
   Sync.ok = null;
   refresh();
   toast('Телефон отключён от общего журнала');

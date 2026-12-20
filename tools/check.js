@@ -30,6 +30,7 @@ let fails = 0, count = 0;
 const ok = (cond, what) => { count++; if (!cond) { fails++; console.log('  ✗ ' + what); } return cond; };
 const SIZES = [['iphone15', 393, 852], ['small', 320, 568], ['android', 360, 640], ['ipad', 834, 1194], ['ipad-land', 1194, 834]];
 const NOW = new Date('2026-12-19T10:30:00+08:00');
+const Core_size = (p) => (p.pet ? 1 : 0) + (p.set ? 1 : 0) + ['cats', 'recs', 'visits'].reduce((n, k) => n + Object.keys(p[k] || {}).length, 0);
 
 // вымышленный журнал для снимков
 function demo() {
@@ -66,10 +67,12 @@ function demo() {
   const kvMap = new Map();
   const kv = { get: async (k) => (kvMap.has(k) ? kvMap.get(k) : null), put: async (k, v) => { kvMap.set(k, String(v)); }, delete: async (k) => { kvMap.delete(k); } };
   let apiDown = false;
+  const apiLog = [];
   const api = http.createServer(async (req, res) => {
     const chunks = [];
     for await (const c of req) chunks.push(c);
     if (apiDown) { req.socket.destroy(); return; }
+    if (req.url === '/v1/sync' && req.method === 'POST') apiLog.push(Buffer.concat(chunks).toString());
     const r = await handle(new Request('http://api.test' + req.url, { method: req.method, headers: req.headers, body: ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ? undefined : Buffer.concat(chunks) }), kv, Date.now(), async () => new Response(null, { status: 201 }), () => {});
     const headers = Object.fromEntries(r.headers);
     headers['access-control-allow-origin'] = req.headers.origin || '*';
@@ -350,7 +353,7 @@ function demo() {
     await tab(A.page, 'set'); await tap(A.page, '[data-a="share"]'); await tap(A.page, '[data-a="fam-new"]', 1200);
     const code = (await text(A.page, '.code-box b')).trim();
     ok(/^[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}-[2-9A-HJ-NP-Z]{4}$/.test(code), 'первый телефон получил код семьи');
-    ok(await A.page.evaluate(() => store.get('dirty') === false && !!store.get('rev')), 'журнал первого телефона ушёл на сервер');
+    ok(await A.page.evaluate(() => store.get('dirty') === false && store.get('seq') > 0), 'журнал первого телефона ушёл на сервер');
     await audit(A.page, 'окно с кодом'); await shot(A.page, 'share-code');
     await closeAll(A.page);
 
@@ -377,6 +380,13 @@ function demo() {
     await B.page.evaluate(() => Sync.run()); await B.page.waitForTimeout(600);
     ok(await B.page.evaluate(() => Core.alive(DOC.recs).some((r) => r.cat === 'cat03' && r.date === '2026-12-19')), 'и дошла до второго телефона');
     ok(await A.page.evaluate(() => Core.canon(DOC)) === await B.page.evaluate(() => Core.canon(DOC)), 'журналы на двух телефонах совпадают');
+    apiLog.length = 0;
+    await A.page.evaluate(() => Sync.run()); await A.page.waitForTimeout(400);
+    ok(apiLog.length === 1 && !JSON.parse(apiLog[0]).ch && JSON.parse(apiLog[0]).v === 2, 'без правок телефон шлёт только номер, а не журнал');
+    await A.page.evaluate(() => markDone('cat07')); await A.page.waitForTimeout(2600);
+    const sent = apiLog.map((t) => JSON.parse(t)).filter((b) => b.ch);
+    ok(sent.length === 1 && Core_size(sent[0].ch) === 1 && sent[0].ch.recs, 'одна отметка — уходит одна запись (' + (sent[0] ? Core_size(sent[0].ch) : 0) + ')');
+    await B.page.evaluate(() => Sync.run()); await B.page.waitForTimeout(500);
     // оба поправили разное одновременно — ничего не теряется
     await A.page.evaluate(() => markDone('cat05')); await B.page.evaluate(() => markDone('cat08'));
     await A.page.waitForTimeout(2200);
