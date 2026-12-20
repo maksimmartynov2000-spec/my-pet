@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-20·7c5a5daf">
-<meta name="app-version" content="2">
+<meta name="app-build" content="2026-12-20·b7ec5594">
+<meta name="app-version" content="3">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#141519">
@@ -475,9 +475,10 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
 .sp-bar i { display: block; height: 100%; border-radius: 2px; background: linear-gradient(90deg, #FFA9C4, #9CCBFF); transform-origin: 0 50%; transform: scaleX(0); }
 .sp-hint { font-size: clamp(16px, 2.600vmin, 21px); font-weight: 600; color: #F6F6F8; margin-top: 14px; opacity: 0; transition: opacity .6s ease; }
 #splash.can .sp-hint { opacity: .92; }
-.sp-paw { position: absolute; left: 50%; bottom: 0; width: var(--W, 170px); height: calc(var(--W, 170px) * 6.364); margin-left: calc(var(--W, 170px) / -2); transform: translateY(var(--hide, 100%)); will-change: transform; }
-.sp-paw-in { width: 100%; height: 100%; transform-origin: 50% 60%; }
-.sp-paw svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 -6px 24px rgba(0, 0, 0, .35)); }
+.sp-paw { position: absolute; left: 50%; top: 0; width: var(--W, 150px); height: calc(var(--W, 150px) * 300 / 220); margin-left: calc(var(--W, 150px) / -2); transform: translateY(var(--tap, 30vh)); will-change: transform; }
+.sp-paw-in { width: 100%; height: 100%; transform-origin: 50% 36%; opacity: 0; will-change: transform, opacity; }
+.sp-paw svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 8px 22px rgba(0, 0, 0, .38)); }
+.sp-lit { opacity: 0; }
 
 #splash.run .sp-glow { animation: sp-glow 1.6s ease .1s both; }
 #splash.run .sp-dash { animation: sp-dash-in .8s ease .7s both, sp-off .3s ease 3.300s forwards; }
@@ -490,6 +491,7 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
 #splash.run .sp-bar i { animation: sp-fill 9.200s linear .6s both; }
 #splash.run .sp-paw { animation: sp-paw 10s linear both; }
 #splash.run .sp-paw-in { animation: sp-press 10s linear both; }
+#splash.run .sp-lit { animation: sp-lit 10s linear both; }
 @keyframes sp-glow { from { opacity: 0; } to { opacity: .2; } }
 @keyframes sp-on { from { opacity: 0; } to { opacity: 1; } }
 @keyframes sp-off { from { opacity: 1; } to { opacity: 0; } }
@@ -498,29 +500,40 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
 @keyframes sp-ripple { 0% { opacity: .7; transform: scale(.9); } 100% { opacity: 0; transform: scale(2.100); } }
 @keyframes sp-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 @keyframes sp-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-/* лапка: выглядывает → тянется к кружку → нажимает → уходит вниз и остаётся выглядывать */
+/* лапка, как кошка лапой по стеклу: подходит из глубины → касается кружка, ещё раз (остаётся след) →
+   соскальзывает вниз и выглядывает из-под края экрана → машет */
 @keyframes sp-paw {
-  0%, 4% { transform: translateY(var(--hide)); animation-timing-function: cubic-bezier(.2, .8, .3, 1); }
-  15% { transform: translateY(calc(var(--rest) - 14px)); animation-timing-function: ease-in-out; }
-  19%, 23% { transform: translateY(var(--rest)); animation-timing-function: cubic-bezier(.5, 0, .2, 1); }
-  32.500% { transform: translateY(var(--tap)); }
-  36% { transform: translateY(var(--tap)); animation-timing-function: cubic-bezier(.5, 0, .3, 1); }
-  48%, 100% { transform: translateY(var(--rest)); }
+  0%, 37% { transform: translateY(var(--tap)); animation-timing-function: cubic-bezier(.45, 0, .25, 1); }
+  47.500% { transform: translateY(calc(var(--rest) + 10px)); animation-timing-function: ease-out; }
+  51%, 100% { transform: translateY(var(--rest)); }
 }
 @keyframes sp-press {
-  0%, 31.500% { transform: none; }
-  33.500% { transform: scale(.955); }
-  36%, 68% { transform: none; }
-  71% { transform: rotate(-5deg); }
-  74% { transform: rotate(5deg); }
-  77% { transform: rotate(-3deg); }
-  80%, 100% { transform: none; }
+  0%, 10% { opacity: 0; transform: translate(16%, 30%) scale(.3) rotate(-18deg); animation-timing-function: cubic-bezier(.4, 0, .9, .6); }
+  23.500% { opacity: 1; transform: translate(2%, 4%) scale(.9) rotate(-5deg); animation-timing-function: cubic-bezier(.3, .4, .6, 1); }
+  26.500% { opacity: 1; transform: none; animation-timing-function: ease-out; }
+  28.500%, 30.500% { opacity: 1; transform: scale(.93); animation-timing-function: cubic-bezier(.6, 0, .9, .5); }
+  32.500% { opacity: 1; transform: scale(1.03, .975); }
+  36% { opacity: 1; transform: scale(1.03, .975); animation-timing-function: ease-out; }
+  38%, 68% { opacity: 1; transform: none; }
+  71% { opacity: 1; transform: rotate(-6deg); }
+  74% { opacity: 1; transform: rotate(6deg); }
+  77% { opacity: 1; transform: rotate(-3deg); }
+  80%, 100% { opacity: 1; transform: none; }
+}
+/* подушечки светлеют, когда прижаты к стеклу */
+@keyframes sp-lit {
+  0%, 25.500% { opacity: 0; }
+  26.500% { opacity: .55; }
+  28.500%, 31.500% { opacity: 0; }
+  32.500%, 36% { opacity: .9; }
+  41%, 100% { opacity: 0; }
 }
 /* «Уменьшение движения» и готовый кадр: сразу последняя картинка */
 #splash.still .sp-glow { opacity: .2; }
 #splash.still .sp-solid, #splash.still .sp-print, #splash.still .sp-title, #splash.still .sp-sub, #splash.still .sp-bar { opacity: 1; }
 #splash.still .sp-bar i { transform: none; }
 #splash.still .sp-paw { transform: translateY(var(--rest)); }
+#splash.still .sp-paw-in { opacity: 1; }
 #splash.still, #splash.still .sp-hint { transition: none; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -547,18 +560,21 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
   </div>
   <div class="sp-paw">
     <div class="sp-paw-in">
-      <svg viewBox="0 0 220 1400" preserveAspectRatio="xMidYMin meet">
+      <svg viewBox="0 0 220 300">
         <defs>
           <linearGradient id="spf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E9873A"/><stop offset=".45" stop-color="#F7A65A"/><stop offset="1" stop-color="#E07B2F"/></linearGradient>
           <radialGradient id="spt" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#FFC27F"/><stop offset=".6" stop-color="#F7A65A"/><stop offset="1" stop-color="#E5822F"/></radialGradient>
           <linearGradient id="spb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC4D4"/><stop offset="1" stop-color="#F58FAE"/></linearGradient>
-          <clipPath id="spc"><path d="M62 150c-5 90-8 300-8 1250h112c0-950-3-1160-8-1250z"/></clipPath>
+          <linearGradient id="spl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1F5"/><stop offset="1" stop-color="#FFC2D3"/></linearGradient>
+          <linearGradient id="spw" gradientUnits="userSpaceOnUse" x1="0" y1="160" x2="0" y2="296"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+          <mask id="spm" maskUnits="userSpaceOnUse" x="0" y="0" width="220" height="300"><rect x="0" y="120" width="220" height="180" fill="url(#spw)"/></mask>
         </defs>
-        <path d="M62 150c-5 90-8 300-8 1250h112c0-950-3-1160-8-1250z" fill="url(#spf)"/>
-        <g clip-path="url(#spc)" fill="none" stroke="#C9661F" stroke-width="9" stroke-linecap="round" opacity=".55">
-          <path d="M46 232c22 12 46 12 64 2"/><path d="M174 270c-20 12-42 12-58 3"/><path d="M46 308c22 12 46 12 64 2"/><path d="M174 346c-20 12-42 12-58 3"/><path d="M46 384c22 12 46 12 64 2"/><path d="M174 422c-20 12-42 12-58 3"/><path d="M46 460c22 12 46 12 64 2"/><path d="M174 498c-20 12-42 12-58 3"/><path d="M46 536c22 12 46 12 64 2"/><path d="M174 574c-20 12-42 12-58 3"/><path d="M46 612c22 12 46 12 64 2"/><path d="M174 650c-20 12-42 12-58 3"/><path d="M46 688c22 12 46 12 64 2"/><path d="M174 726c-20 12-42 12-58 3"/><path d="M46 764c22 12 46 12 64 2"/><path d="M174 802c-20 12-42 12-58 3"/><path d="M46 840c22 12 46 12 64 2"/><path d="M174 878c-20 12-42 12-58 3"/><path d="M46 916c22 12 46 12 64 2"/><path d="M174 954c-20 12-42 12-58 3"/><path d="M46 992c22 12 46 12 64 2"/><path d="M174 1030c-20 12-42 12-58 3"/><path d="M46 1068c22 12 46 12 64 2"/><path d="M174 1106c-20 12-42 12-58 3"/><path d="M46 1144c22 12 46 12 64 2"/><path d="M174 1182c-20 12-42 12-58 3"/><path d="M46 1220c22 12 46 12 64 2"/><path d="M174 1258c-20 12-42 12-58 3"/><path d="M46 1296c22 12 46 12 64 2"/><path d="M174 1334c-20 12-42 12-58 3"/><path d="M46 1372c22 12 46 12 64 2"/>
+        <g mask="url(#spm)">
+          <path d="M60 140c-4 50-6 100-6 160h112c0-60-2-110-6-160z" fill="url(#spf)"/>
+          <g fill="none" stroke="#C9661F" stroke-width="9" stroke-linecap="round" opacity=".5"><path d="M58 222c20 11 40 11 56 2"/><path d="M164 254c-18 11-38 11-52 3"/></g>
         </g>
         <g fill="url(#spt)">
+          <ellipse cx="110" cy="128" rx="80" ry="68"/>
           <ellipse cx="36" cy="94" rx="26" ry="32" transform="rotate(-28 36 94)"/>
           <ellipse cx="79" cy="46" rx="28" ry="37" transform="rotate(-9 79 46)"/>
           <ellipse cx="141" cy="46" rx="28" ry="37" transform="rotate(9 141 46)"/>
@@ -571,6 +587,13 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
           <ellipse cx="141" cy="43" rx="14" ry="19" transform="rotate(9 141 43)"/>
           <ellipse cx="183" cy="90" rx="13" ry="17" transform="rotate(28 183 90)"/>
           <path d="M110 104c24 0 44 18 44 39 0 15-11 24-25 24-8 0-12-3.500-19-3.500S99 167 91 167c-14 0-25-9-25-24 0-21 20-39 44-39z"/>
+        </g>
+        <g class="sp-lit" fill="url(#spl)">
+          <ellipse cx="37" cy="90" rx="14" ry="18" transform="rotate(-28 37 90)"/>
+          <ellipse cx="79" cy="43" rx="15" ry="20" transform="rotate(-9 79 43)"/>
+          <ellipse cx="141" cy="43" rx="15" ry="20" transform="rotate(9 141 43)"/>
+          <ellipse cx="183" cy="90" rx="14" ry="18" transform="rotate(28 183 90)"/>
+          <path d="M110 102c25 0 46 18.500 46 40 0 16-11.500 25.500-26 25.500-8.500 0-12.500-3.500-20-3.500s-11.500 3.500-20 3.500c-14.500 0-26-9.500-26-25.500 0-21.500 21-40 46-40z"/>
         </g>
         <g fill="#fff" opacity=".35"><ellipse cx="73" cy="34" rx="5" ry="7" transform="rotate(-12 73 34)"/><ellipse cx="135" cy="34" rx="5" ry="7" transform="rotate(4 135 34)"/><ellipse cx="96" cy="120" rx="9" ry="6" transform="rotate(-24 96 120)"/></g>
       </svg>
@@ -2456,7 +2479,8 @@ ACT['pet-save'] = () => {
 };
 
 /* ===== js/90-splash.js ===== */
-// Заставка при запуске: рыжая лапка тянется к кружку в календаре и «отмечает» его.
+// Заставка при запуске: рыжая лапка, как кошка лапой по стеклу, подходит из глубины экрана, дважды касается
+// кружка и оставляет в нём след, потом соскальзывает вниз и выглядывает из-под края.
 // 10 секунд (и пока приложение не загрузилось); после загрузки и не раньше 5-й секунды — «Коснитесь, чтобы начать»:
 // касание сразу открывает приложение, раньше — ничего не делает. Без касания закрывается сама.
 // При «уменьшении движения» — сразу последний кадр. После самообновления (?v=) заставки нет.
@@ -2464,21 +2488,20 @@ ACT['pet-save'] = () => {
 const Splash = (() => {
   const el = $('#splash');
   const MS = 10000, HINT_MS = 5000, MAX_MS = 20000;
+  const PAD = 0.48; // середина пальцев и подушечки — доля ширины лапки от её верха
   let done = false, ready = false, can = false, after = [];
   const t0 = Date.now();
   const off = !el || document.documentElement.classList.contains('nosplash');
 
-  function layout() { // куда тянется лапка — по настоящему месту кружка на этом экране
+  function layout() { // где лапка касается кружка и где потом выглядывает — по настоящим местам на этом экране
     if (done) return;
     const vh = window.innerHeight, mark = $('.sp-mark', el).getBoundingClientRect(), hint = $('.sp-hint', el).getBoundingClientRect();
-    const W = Math.round(Math.min(250, Math.max(112, mark.width * 1.32)));
-    const H = W * 1400 / 220, top0 = vh - H; // верх лапки, пока она не сдвинута
-    const tap = mark.top + mark.height / 2 - W * 0.56;                 // подушечка — в середине кружка
-    const rest = Math.max(vh - W * 0.6, hint.bottom + 16);            // выглядывает снизу и не закрывает подписи
+    const W = Math.round(Math.min(220, Math.max(104, mark.width * 1.15)));
+    const tap = mark.top + mark.height / 2 - W * PAD;          // середина лапки — в середине кружка
+    const rest = Math.max(vh - W * 0.6, hint.bottom + 16);     // выглядывает снизу и не закрывает подписи
     el.style.setProperty('--W', W + 'px');
-    el.style.setProperty('--hide', (vh + 12 - top0) + 'px');
-    el.style.setProperty('--tap', (tap - top0) + 'px');
-    el.style.setProperty('--rest', (rest - top0) + 'px');
+    el.style.setProperty('--tap', tap + 'px');
+    el.style.setProperty('--rest', rest + 'px');
   }
   function finish() {
     if (done) return;

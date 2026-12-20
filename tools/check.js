@@ -439,8 +439,9 @@ function demo() {
     const t0 = Date.now();
     await page.waitForTimeout(Math.max(0, 3420 - (Date.now() - t0))); // лапка на кружке
     let g = await geom(page);
-    const padY = g.paw.t + g.paw.w * 0.56, cy = g.mark.t + g.mark.h / 2;
-    ok(Math.abs(padY - cy) < 8 && g.paw.b >= g.H - 1, name + ': лапка дотянулась до кружка и идёт от самого низа экрана (' + Math.round(padY - cy) + ')');
+    const padY = g.paw.t + g.paw.w * 0.48, cy = g.mark.t + g.mark.h / 2, pawX = (g.paw.l + g.paw.r) / 2;
+    ok(Math.abs(padY - cy) < 8 && Math.abs(pawX - g.W / 2) < 2, name + ': лапка касается середины кружка (' + Math.round(padY - cy) + ')');
+    ok(g.paw.h <= g.paw.w * 1.4 && g.paw.b < g.H * 0.75, name + ': лапка короткая, без длинной руки до низа экрана');
     await shot(page, 'splash-' + name + '-tap');
     await page.mouse.click(w / 2, h / 2); await page.waitForTimeout(150);
     ok(await page.locator('#splash:not(.out)').count() === 1, name + ': касание до 5-й секунды заставку не закрывает');

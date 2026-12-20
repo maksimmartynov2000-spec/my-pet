@@ -1,4 +1,5 @@
-// Заставка при запуске: рыжая лапка тянется к кружку в календаре и «отмечает» его.
+// Заставка при запуске: рыжая лапка, как кошка лапой по стеклу, подходит из глубины экрана, дважды касается
+// кружка и оставляет в нём след, потом соскальзывает вниз и выглядывает из-под края.
 // 10 секунд (и пока приложение не загрузилось); после загрузки и не раньше 5-й секунды — «Коснитесь, чтобы начать»:
 // касание сразу открывает приложение, раньше — ничего не делает. Без касания закрывается сама.
 // При «уменьшении движения» — сразу последний кадр. После самообновления (?v=) заставки нет.
@@ -6,21 +7,20 @@
 const Splash = (() => {
   const el = $('#splash');
   const MS = 10000, HINT_MS = 5000, MAX_MS = 20000;
+  const PAD = 0.48; // середина пальцев и подушечки — доля ширины лапки от её верха
   let done = false, ready = false, can = false, after = [];
   const t0 = Date.now();
   const off = !el || document.documentElement.classList.contains('nosplash');
 
-  function layout() { // куда тянется лапка — по настоящему месту кружка на этом экране
+  function layout() { // где лапка касается кружка и где потом выглядывает — по настоящим местам на этом экране
     if (done) return;
     const vh = window.innerHeight, mark = $('.sp-mark', el).getBoundingClientRect(), hint = $('.sp-hint', el).getBoundingClientRect();
-    const W = Math.round(Math.min(250, Math.max(112, mark.width * 1.32)));
-    const H = W * 1400 / 220, top0 = vh - H; // верх лапки, пока она не сдвинута
-    const tap = mark.top + mark.height / 2 - W * 0.56;                 // подушечка — в середине кружка
-    const rest = Math.max(vh - W * 0.6, hint.bottom + 16);            // выглядывает снизу и не закрывает подписи
+    const W = Math.round(Math.min(220, Math.max(104, mark.width * 1.15)));
+    const tap = mark.top + mark.height / 2 - W * PAD;          // середина лапки — в середине кружка
+    const rest = Math.max(vh - W * 0.6, hint.bottom + 16);     // выглядывает снизу и не закрывает подписи
     el.style.setProperty('--W', W + 'px');
-    el.style.setProperty('--hide', (vh + 12 - top0) + 'px');
-    el.style.setProperty('--tap', (tap - top0) + 'px');
-    el.style.setProperty('--rest', (rest - top0) + 'px');
+    el.style.setProperty('--tap', tap + 'px');
+    el.style.setProperty('--rest', rest + 'px');
   }
   function finish() {
     if (done) return;
