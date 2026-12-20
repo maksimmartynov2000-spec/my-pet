@@ -1,7 +1,8 @@
-// Экран «Сегодня»: неделя, итог дня, что сделать, что сделано, что впереди.
+// Экран «Сегодня»: любой день — листается пальцем влево-вправо; сегодня — итог дня, что сделать, что сделано, что впереди;
+// прошлый день — что сделано и что пропущено; будущий — что запланировано.
 const RING_C = 2 * Math.PI * 27;
 function ringHtml(p, inner) {
-  return '<div class="ring"><svg viewBox="0 0 64 64"><defs><linearGradient id="ringg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9CCBFF"/><stop offset="1" stop-color="#FFA9C4"/></linearGradient></defs>'
+  return '<div class="ring"><svg viewBox="0 0 64 64"><defs><linearGradient id="ringg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD173"/><stop offset="1" stop-color="#FF8A4C"/></linearGradient></defs>'
     + '<circle class="bgc" cx="32" cy="32" r="27"/><circle class="fgc" cx="32" cy="32" r="27" stroke-dasharray="' + RING_C.toFixed(1) + '" stroke-dashoffset="' + (RING_C * (1 - p)).toFixed(1) + '"/></svg>' + inner + '</div>';
 }
 function dotsHtml(m) {
@@ -9,33 +10,35 @@ function dotsHtml(m) {
   const seen = new Set(), out = [];
   for (const x of m.done) if (!seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i style="--c:' + colorOf(x.cat) + '"></i>'); }
   for (const x of m.plan) if (!x.missed && !seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i class="pl" style="--c:' + colorOf(x.cat) + '"></i>'); }
-  for (const v of m.visits) out.push('<i class="' + (v.date >= todayStr() ? 'pl' : '') + '" style="--c:' + COLOR.snow + '"></i>');
   return '<span class="dots">' + out.slice(0, 4).join('') + '</span>';
 }
-function weekHtml(today) {
-  const mon = Core.addDays(today, -Core.weekday(today)), sun = Core.addDays(mon, 6);
+function weekHtml(d, today) {
+  const mon = Core.addDays(d, -Core.weekday(d)), sun = Core.addDays(mon, 6);
   const marks = Core.marks(DOC, IDX, mon, sun, today);
   let h = '<div class="week">';
   for (let i = 0; i < 7; i++) {
-    const d = Core.addDays(mon, i);
-    h += '<button type="button" class="wd' + (d === today ? ' now' : d < today ? ' past' : '') + '" data-a="week-day" data-d="' + d + '" aria-label="' + Core.dayMonth(d) + '"><span>' + Core.WD_SHORT[i] + '</span><b>' + +d.slice(8) + '</b>' + dotsHtml(marks[d]) + '</button>';
+    const x = Core.addDays(mon, i);
+    h += '<button type="button" class="wd' + (x === today ? ' now' : x < today ? ' past' : '') + (x === d && x !== today ? ' sel' : '') + '" data-a="week-day" data-d="' + x + '" aria-label="' + Core.dayMonth(x) + '"' + (x === d ? ' aria-current="date"' : '') + '><span>' + Core.WD_SHORT[i] + '</span><b>' + +x.slice(8) + '</b>' + dotsHtml(marks[x]) + '</button>';
   }
   return h + '</div>';
 }
-ACT['week-day'] = (el) => { VIEW.month = el.dataset.d.slice(0, 7); VIEW.day = el.dataset.d; go('cal'); };
+const shownDay = () => (VIEW.tday && VIEW.tday !== todayStr() ? VIEW.tday : todayStr());
+function showDay(d) {
+  const cur = shownDay();
+  if (d === cur) return;
+  slide(d > cur ? 1 : -1, () => { VIEW.tday = d === todayStr() ? '' : d; });
+}
+ACT['week-day'] = (el) => showDay(el.dataset.d);
+ACT['t-today'] = () => showDay(todayStr());
+SWIPES.today = { area: '#app', move: '#tswipe', top: true, go: (dir) => { const d = Core.addDays(shownDay(), dir); VIEW.tday = d === todayStr() ? '' : d; } };
 
 // карточка дела с круглой кнопкой-галочкой
 function taskHtml(o) {
   return '<div class="task' + (o.late ? ' late-c' : '') + (o.done ? ' is-done' : '') + '" role="button" tabindex="0" data-a="' + o.a + '" data-id="' + o.id + '">'
     + (o.time ? '<span class="time" style="--c:' + colorOf(o.cat) + '">' + o.time + '</span>' : badgeHtml(o.cat))
     + '<span class="task-t"><b>' + esc(o.cat.name) + '</b>' + (o.sub ? '<span class="sub">' + o.sub + '</span>' : '') + (o.when ? '<span class="when' + (o.late ? ' late' : '') + '">' + o.when + '</span>' : '') + '</span>'
-    + (o.go ? '<button type="button" class="go' + (o.done ? ' on' : '') + '" data-a="' + o.go + '" data-id="' + o.id + '"' + (o.slot ? ' data-slot="' + o.slot + '"' : '') + ' aria-label="' + (o.done ? 'Снять отметку' : 'Отметить') + '" aria-pressed="' + (o.done ? 'true' : 'false') + '">' + icon('check') + '</button>' : icon('chevR', 'chev'))
+    + (o.go ? '<button type="button" class="go' + (o.done ? ' on' : '') + '" data-a="' + o.go + '" data-id="' + o.id + '"' + (o.slot ? ' data-slot="' + o.slot + '"' : '') + (o.d ? ' data-d="' + o.d + '"' : '') + ' aria-label="' + (o.done ? 'Снять отметку' : 'Отметить') + '" aria-pressed="' + (o.done ? 'true' : 'false') + '">' + icon('check') + '</button>' : icon('chevR', 'chev'))
     + '</div>';
-}
-function visitTask(v, today) {
-  const n = Core.diff(v.date, today);
-  const when = (n === 0 ? 'Сегодня' : cap(Core.dueText(n))) + (v.time ? ' в ' + v.time : '');
-  return taskHtml({ a: 'visit', id: v.id, cat: VISIT_CAT, sub: [v.clinic, v.reason].filter(Boolean).map(esc).join(' · '), when });
 }
 function dueTask(x) {
   return taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.cat), when: x.n === 0 ? 'Сегодня' : cap(Core.dueText(x.n)), late: x.n < 0, go: 'done' });
@@ -50,11 +53,51 @@ function recRow(r, cat, withDate) {
     + (right ? '<span class="row-r">' + right + '</span>' : '') + '</button>';
 }
 function soonRow(x, today) {
-  const cat = x.visit ? VISIT_CAT : x.cat;
-  const sub = x.visit ? [x.visit.time, x.visit.clinic].filter(Boolean).map(esc).join(' · ') : x.course ? 'начало курса' : (subOf(cat) || Core.schText(cat, today));
-  return '<button type="button" class="row" data-a="' + (x.visit ? 'visit' : 'cat') + '" data-id="' + (x.visit ? x.visit.id : cat.id) + '">' + badgeHtml(cat, 'sm')
+  const cat = x.cat;
+  const sub = x.course ? 'начало курса' : (subOf(cat) || Core.schText(cat, today));
+  return '<button type="button" class="row" data-a="cat" data-id="' + cat.id + '">' + badgeHtml(cat, 'sm')
     + '<span class="row-t"><b>' + esc(cat.name) + '</b>' + (sub ? '<span>' + sub + '</span>' : '') + '</span>'
     + '<span class="row-r"><b>' + Core.dateText(x.due, today) + '</b><span>' + Core.spanText(x.n) + '</span></span></button>';
+}
+// дела выбранного дня (не сегодня): по графику, приёмы курса, отмеченное
+function dayLists(d, m, today) {
+  let list = '';
+  for (const x of m.plan) {
+    if (x.course) {
+      const taken = IDX.slots[x.cat.id] || {};
+      list += Core.slotsOn(x.cat, d).map((slot) => taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.cat), time: slot.slice(11), go: d <= today ? 'dose' : '', slot, done: !!taken[slot] })).join('');
+    } else if (x.real) {
+      const dn = Core.diff(Core.nextDue(x.cat, IDX.last[x.cat.id]), today);
+      list += taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.cat), when: dn < 0 ? cap(Core.dueText(dn)) : 'По графику', late: dn < 0, go: d < today ? 'done' : '', d: d < today ? d : '' });
+    } else {
+      list += taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.cat), when: 'По графику · ' + Core.schText(x.cat, today) });
+    }
+  }
+  // приёмы курса, отмеченные в день, когда больше нечего отмечать, — тоже галочками
+  const shown = new Set(m.plan.filter((x) => x.course).map((x) => x.cat.id));
+  list += m.done.filter((x) => x.rec.slot && !shown.has(x.cat.id)).map((x) => taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.rec), time: x.rec.slot.slice(11), go: 'dose', slot: x.rec.slot, done: true })).join('');
+  const recs = m.done.filter((x) => !x.rec.slot);
+  return { tasks: list, recs: recs.map((x) => recRow(x.rec, x.cat)).join(''), nRecs: recs.filter((x) => !x.rec.skip).length };
+}
+function otherDay(d, today) {
+  const m = Core.marks(DOC, IDX, d, d, today)[d] || { done: [], plan: [], visits: [] };
+  const L = dayLists(d, m, today), n = Core.diff(d, today), past = n < 0;
+  const plan = m.plan.length, doses = m.done.filter((x) => x.rec.slot).length, done = L.nRecs + doses;
+  let ring, title, sub;
+  if (past) {
+    ring = ringHtml(done ? (plan ? done / (done + plan) : 1) : 0, done ? '<b>' + done + '</b>' : icon('paw'));
+    title = done ? 'Сделано ' + done + ' ' + Core.plural(done, ['дело', 'дела', 'дел']) : 'Ничего не отмечено';
+    sub = plan ? 'Не отмечено: ' + plan : done ? (n === -1 ? 'Вчера' : cap(days(-n)) + ' назад') : 'Можно добавить запись задним числом';
+  } else {
+    ring = ringHtml(0, plan ? '<b>' + plan + '</b>' : icon('calendar'));
+    title = plan ? 'Запланировано ' + plan + ' ' + Core.plural(plan, ['дело', 'дела', 'дел']) : 'Ничего не запланировано';
+    sub = cap(Core.spanText(n));
+  }
+  let h = '<div class="hero">' + ring + '<div class="hero-t"><b>' + title + '</b><span>' + sub + '</span></div></div>';
+  if (L.tasks) h += '<section><div class="sec-h"><h2>' + (past ? 'Было по графику' : 'По графику') + '</h2></div><div class="tasks">' + L.tasks + '</div></section>';
+  if (L.recs) h += '<section><div class="sec-h"><h2>Сделано</h2></div><div class="rows">' + L.recs + '</div></section>';
+  if (past) h += '<button type="button" class="btn wide" data-a="add" data-d="' + d + '">' + icon('plus', 'bold') + 'Добавить запись</button>';
+  return h;
 }
 
 // Готовые названия — чтобы первую категорию можно было завести в одно касание.
@@ -70,23 +113,32 @@ const PRESETS = [
   { name: 'Уши', icon: 'ear', color: 'coral', mode: 'none' },
   { name: 'Взвешивание', icon: 'scale', color: 'lilac', mode: 'every', n: 1, unit: 'm', remDays: [0] },
 ];
-const presetChips = (names) => PRESETS.map((p, i) => (names.has(p.name.toLowerCase()) ? '' : '<button type="button" class="chip" data-a="cat-new" data-p="' + i + '">' + badgeHtml(p) + '<span>' + p.name + '</span></button>')).join('');
+const usedNames = () => new Set(Core.cats(DOC).map((c) => c.name.trim().toLowerCase()));
+// готовые, которых ещё нет среди своих категорий
+const presetChips = (names, act) => PRESETS.map((p, i) => (names.has(p.name.toLowerCase()) ? '' : '<button type="button" class="chip" data-a="' + (act || 'cat-new') + '" data-p="' + i + '">' + badgeHtml(p) + '<span>' + p.name + '</span></button>')).join('');
 
+function petBtn(pet) {
+  const ph = store.get('photo', '');
+  return '<button type="button" class="top-btn top-pet' + (ph ? ' ph' : '') + '" data-a="pet" aria-label="' + esc(pet || 'Питомец') + '">' + (ph ? '<img src="' + ph + '" alt="">' : icon('cat')) + '</button>';
+}
 SCREENS.today = () => {
-  const today = todayStr(), a = Core.agenda(DOC, IDX, today), cats = Core.cats(DOC);
-  const pet = (DOC.pet.name || '').trim();
-  let h = '<header class="top"><div><div class="eyebrow">' + Core.WD_FULL[Core.weekday(today)] + ', ' + Core.dayMonth(today) + '</div><h1>Сегодня</h1></div>'
-    + '<button type="button" class="top-btn top-pet" data-a="pet" aria-label="' + esc(pet || 'Питомец') + '">' + icon('cat') + '</button></header>';
-  h += weekHtml(today);
+  const today = todayStr(), d = shownDay(), a = Core.agenda(DOC, IDX, today), cats = Core.cats(DOC);
+  const pet = (DOC.pet.name || '').trim(), n = Core.diff(d, today);
+  const name = n === 0 ? 'Сегодня' : n === 1 ? 'Завтра' : n === -1 ? 'Вчера' : Core.dayMonth(d);
+  const eye = Core.WD_FULL[Core.weekday(d)] + (Math.abs(n) <= 1 ? ', ' + Core.dateText(d, today) : d.slice(0, 4) !== today.slice(0, 4) ? ', ' + d.slice(0, 4) : '');
+  let h = '<header class="top"><div><div class="eyebrow">' + eye + '</div><h1' + (n ? ' class="dh"' : '') + '>' + name + '</h1></div><div class="top-r">'
+    + (n ? '<button type="button" class="btn sm" data-a="t-today">Сегодня</button>' : '') + petBtn(pet) + '</div></header>';
+  h += weekHtml(d, today);
 
-  const visitsAll = Core.alive(DOC.visits);
-  if (!cats.length && !visitsAll.length) {
+  if (!cats.length) {
     return h + '<div class="empty"><div class="art">' + icon('paw') + '</div><h3>Начнём с первой категории</h3>'
       + '<p>Что нужно делать для ' + (pet ? esc(pet) : 'питомца') + '? Выберите из готовых или придумайте свою — всё можно изменить.</p>'
       + '<div class="chips">' + presetChips(new Set()) + '</div>'
       + '<button type="button" class="btn pri wide" data-a="cat-new">' + icon('plus', 'bold') + 'Своя категория</button></div>';
   }
+  if (n) return h + '<div class="swipe" id="tswipe">' + otherDay(d, today) + '</div>';
 
+  const soon = a.soon.filter((x) => !x.visit);
   const dosesLeft = a.doses.filter((x) => !x.rec).length;
   const left = a.due.length + dosesLeft;
   const doneRecs = a.done.filter((r) => !r.slot);
@@ -95,9 +147,9 @@ SCREENS.today = () => {
   let title, sub, ring;
   if (!total) {
     ring = ringHtml(0, icon('paw'));
-    title = a.visits.length ? 'Сегодня визит к врачу' : 'Сегодня всё спокойно';
-    const nx = a.soon[0];
-    sub = nx ? 'Ближайшее: ' + esc(nx.visit ? 'визит к ветеринару' : nx.cat.name) + ' — ' + Core.spanText(nx.n) : 'Отмечайте здесь всё, что делаете';
+    title = 'Сегодня всё спокойно';
+    const nx = soon[0];
+    sub = nx ? 'Ближайшее: ' + esc(nx.cat.name) + ' — ' + Core.spanText(nx.n) : 'Отмечайте здесь всё, что делаете';
   } else if (left) {
     ring = ringHtml(doneN / total, '<b>' + left + '</b>');
     title = 'Осталось ' + left + ' ' + Core.plural(left, ['дело', 'дела', 'дел']);
@@ -108,30 +160,29 @@ SCREENS.today = () => {
     title = 'Всё сделано';
     sub = pet ? esc(pet) + ' под присмотром' : 'На сегодня больше ничего';
   }
-  h += '<div class="hero">' + ring + '<div class="hero-t"><b>' + title + '</b><span>' + sub + '</span></div></div>';
-  h += bannerHtml();
+  let c = '<div class="hero">' + ring + '<div class="hero-t"><b>' + title + '</b><span>' + sub + '</span></div></div>';
+  c += bannerHtml();
 
-  if (left || a.visits.length || a.doses.length) {
-    h += '<section><div class="sec-h"><h2>Нужно сделать</h2></div><div class="tasks">'
-      + a.visits.map((v) => visitTask(v, today)).join('') + a.due.map(dueTask).join('') + a.doses.map(doseTask).join('') + '</div></section>';
+  if (left || a.doses.length) {
+    c += '<section><div class="sec-h"><h2>Нужно сделать</h2></div><div class="tasks">' + a.due.map(dueTask).join('') + a.doses.map(doseTask).join('') + '</div></section>';
   }
   if (doneRecs.length) {
-    h += '<section><div class="sec-h"><h2>Сделано сегодня</h2></div><div class="rows">' + doneRecs.map((r) => recRow(r, DOC.cats[r.cat])).join('') + '</div></section>';
+    c += '<section><div class="sec-h"><h2>Сделано сегодня</h2></div><div class="rows">' + doneRecs.map((r) => recRow(r, DOC.cats[r.cat])).join('') + '</div></section>';
   }
-  if (a.soon.length) {
-    h += '<section><div class="sec-h"><h2>Впереди</h2>' + (a.soon.length > 5 ? '<button type="button" class="more" data-a="tab" data-id="cal">Календарь</button>' : '') + '</div><div class="rows">'
-      + a.soon.slice(0, 5).map((x) => soonRow(x, today)).join('') + '</div></section>';
+  if (soon.length) {
+    c += '<section><div class="sec-h"><h2>Впереди</h2>' + (soon.length > 5 ? '<button type="button" class="more" data-a="tab" data-id="cal">Календарь</button>' : '') + '</div><div class="rows">'
+      + soon.slice(0, 5).map((x) => soonRow(x, today)).join('') + '</div></section>';
   }
-  const free = cats.filter((c) => !c.sch || c.sch.t === 'none');
-  h += '<section><div class="sec-h"><h2>' + (free.length ? 'По необходимости' : 'Категории') + '</h2></div><div class="chips">'
-    + free.map((c) => '<button type="button" class="chip" data-a="cat" data-id="' + c.id + '">' + badgeHtml(c) + '<span>' + esc(c.name) + '</span></button>').join('')
-    + '<button type="button" class="chip add" data-a="cat-new">' + icon('plus') + '<span>Категория</span></button></div></section>';
-  return h;
+  const free = cats.filter((x) => !x.sch || x.sch.t === 'none');
+  c += '<section><div class="sec-h"><h2>' + (free.length ? 'По необходимости' : 'Категории') + '</h2></div><div class="chips">'
+    + free.map((x) => '<button type="button" class="chip" data-a="cat" data-id="' + x.id + '">' + badgeHtml(x) + '<span>' + esc(x.name) + '</span></button>').join('')
+    + '<button type="button" class="chip add" data-a="cat-pick">' + icon('plus') + '<span>Категория</span></button></div></section>';
+  return h + '<div class="swipe" id="tswipe">' + c + '</div>';
 };
 
 // Подсказка сверху: поставить на экран «Домой» или включить напоминания. Закрывается крестиком навсегда.
 function bannerHtml() {
-  const hasRem = Core.cats(DOC).some((c) => c.rem && c.rem.on && c.sch && c.sch.t !== 'none') || Core.alive(DOC.visits).some((v) => v.rem && v.rem.on);
+  const hasRem = Core.cats(DOC).some((c) => c.rem && c.rem.on && c.sch && c.sch.t !== 'none');
   if (!hasRem || Push.on()) return '';
   if (IS_IOS && !IS_STANDALONE()) {
     if (store.get('hint-home', false)) return '';
@@ -144,7 +195,7 @@ ACT['hint-x'] = (el) => { store.set(el.dataset.id, true); render(); };
 
 ACT.done = (el) => {
   el.classList.add('on', 'pop');
-  setTimeout(() => markDone(el.dataset.id), REDUCED() ? 0 : 260);
+  setTimeout(() => markDone(el.dataset.id, el.dataset.d || undefined), REDUCED() ? 0 : 260);
 };
 ACT.dose = (el) => {
   const on = !el.classList.contains('on');

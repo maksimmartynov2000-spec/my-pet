@@ -4,9 +4,9 @@ setBadge();
 Splash.ready();
 
 // ---------- обмен с сервером и смена дня ----------
-let shownDay = todayStr();
+let lastDay = todayStr(); // какой день был, когда экран рисовали
 function wake() {
-  if (todayStr() !== shownDay) { shownDay = todayStr(); if (!SHEETS.length) render(); setBadge(); }
+  if (todayStr() !== lastDay) { lastDay = todayStr(); if (!SHEETS.length) render(); setBadge(); }
   Sync.run();
 }
 setTimeout(() => { Sync.run(); Push.refresh(); }, 400);
