@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-20·c62d843f">
-<meta name="app-version" content="6">
+<meta name="app-build" content="2026-12-20·536e84b8">
+<meta name="app-version" content="7">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#16120F">
@@ -102,10 +102,10 @@ h1, h2, h3, p { margin: 0; }
 .top-pet img, .pet-ava img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
 .top-pet.ph { box-shadow: 0 0 0 2px var(--pink); }
 /* листание пальцем: по вертикали прокручивает браузер, по горизонтали — мы */
-.top, .week, #tswipe, .cal { touch-action: pan-y; }
+.top, .week, #tswipe { touch-action: pan-y; }
 /* лента: блок и его сосед на время жеста; по бокам обрезается у края экрана */
 .pager { position: relative; overflow-x: clip; margin-left: -18px; margin-right: -18px; padding-left: 18px; padding-right: 18px; }
-.pager > .week, .pager > .swipe, .pager > .cal { will-change: transform; backface-visibility: hidden; }
+.pager > .week, .pager > .swipe { will-change: transform; backface-visibility: hidden; }
 .pg-nb { pointer-events: none; }
 
 section { margin-bottom: 26px; }
@@ -138,11 +138,11 @@ section { margin-bottom: 26px; }
 .wd.past b { color: var(--muted); }
 .wd.sel { background: var(--card2); color: var(--text); box-shadow: inset 0 0 0 2px var(--pink); }
 .wd.sel b { color: var(--text); }
-.dots { display: flex; gap: 3px; height: 7px; align-items: center; justify-content: center; }
-.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--c, var(--pink)); }
-.dots i.pl { background: none; border: 1.5px solid var(--c, var(--pink)); }
-.wd.now .dots i { background: var(--ink); }
-.wd.now .dots i.pl { background: none; border-color: var(--ink); }
+.dots { display: flex; gap: 2px; height: 10px; align-items: center; justify-content: center; }
+.dots i { display: block; width: 10px; height: 10px; color: var(--c, var(--pink)); }
+.mk { display: block; width: 100%; height: 100%; fill: currentColor; }
+.dots i.pl .mk { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.wd.now .dots i { color: var(--ink); }
 
 /* ---------- главная карточка дня ---------- */
 .hero { display: flex; align-items: center; gap: 16px; padding: 18px; border-radius: 26px; margin-bottom: 26px; background: linear-gradient(135deg, rgba(255, 168, 94, .17), rgba(255, 209, 115, .08)), var(--card); border: 1px solid rgba(255, 255, 255, .06); }
@@ -342,7 +342,12 @@ select { background: none; }
 .look { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
 .look .badge { cursor: pointer; }
 .look .inp { flex: 1; }
-.colors { display: flex; padding: 16px 14px; justify-content: space-between; }
+.colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px 4px; padding: 10px 8px; justify-items: center; }
+.colors .color { margin: 7px 0; }
+.marks { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; padding: 8px; }
+.mkb { display: grid; place-items: center; height: 44px; border-radius: 14px; color: var(--c); }
+.mkb .mk { width: 18px; height: 18px; }
+.mkb.on { background: var(--card2); box-shadow: inset 0 0 0 2px var(--c); }
 .color { width: 30px; height: 30px; border-radius: 50%; background: var(--c); position: relative; flex: none; }
 .color::before { content: ""; position: absolute; inset: -8px; }
 .color.on::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2.5px solid var(--c); }
@@ -361,19 +366,53 @@ select { background: none; }
 .gcat > span:last-child { font-size: 13.500px; font-weight: 600; line-height: 1.2; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ---------- календарь ---------- */
-.cal-top { display: flex; align-items: center; gap: 8px; margin: 6px 2px 14px; }
-.cal-top h1 { flex: 1; font-size: 30px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
-.cal-top h1 small { font-size: 30px; font-weight: 400; color: var(--muted); }
-.cal-box { max-width: 640px; margin: 0 auto; }
-.cal-tip { text-align: center; font-size: 14px; color: var(--muted); margin-top: 12px; }
-.cal { background: var(--card); border-radius: 26px; padding: 14px 10px 10px; touch-action: pan-y; }
-.cal-wd { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 6px; }
+.cal-head { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: calc(-14px - var(--st)) -18px 0; padding: calc(var(--st) + 14px) 18px 0; }
+.cal-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: -14px; height: 14px; background: linear-gradient(var(--bg), rgba(22, 18, 15, 0)); pointer-events: none; }
+.cal-head.yr { padding-bottom: 6px; }
+/* переключатель «Месяц / Год»: бегунок едет, ширина и надписи не меняются */
+.seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 280px); margin: 4px auto 14px; padding: 4px; border-radius: 16px; background: var(--card); }
+.seg button { position: relative; z-index: 1; min-height: 44px; border-radius: 12px; font-size: 16px; font-weight: 700; text-align: center; color: var(--muted); transition: color .25s; }
+.seg button[aria-selected="true"] { color: var(--ink); }
+.seg-t { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 12px; background: var(--grad); box-shadow: 0 2px 10px rgba(255, 154, 82, .25); transition: transform .3s cubic-bezier(.3, .8, .3, 1); }
+.cal-head.yr .seg-t { transform: translateX(100%); }
+/* «К сегодняшнему дню» — поверх листа, появляется и прячется, ничего не сдвигая */
+.cal-back { position: absolute; left: 50%; top: calc(100% + 10px); display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 18px 0 12px; border-radius: 22px; background: rgba(51, 42, 34, .94); color: var(--text); font-size: 15px; font-weight: 700; white-space: nowrap; box-shadow: 0 8px 26px rgba(0, 0, 0, .45); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); opacity: 0; transform: translate(-50%, -8px) scale(.96); pointer-events: none; transition: opacity .22s, transform .3s cubic-bezier(.3, .8, .3, 1); }
+.cal-back .ic { width: 18px; height: 18px; stroke-width: 2.4; transform: rotate(90deg); color: var(--pink); transition: transform .2s; }
+.cal-back.up .ic { transform: rotate(-90deg); }
+.cal-back.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.cal-head .cal-wd, .cal { max-width: 640px; margin-left: auto; margin-right: auto; }
+.cal-wd { display: grid; grid-template-columns: repeat(7, 1fr); padding: 0 10px 8px; }
 .cal-wd span { text-align: center; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .cal-wd span.we { color: #C99A7E; }
-.cal-g { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; }
+.cal { background: var(--card); border-radius: 26px; padding: 4px 10px 12px; margin-top: 4px; }
+.cal-m + .cal-m { border-top: 1px solid var(--line); }
+.cal-mh { font-size: 21px; font-weight: 800; letter-spacing: -.01em; padding: 14px 8px 8px; }
+.cal-mh small { font-size: inherit; font-weight: 400; color: var(--muted); }
+.cal-mh.cur { color: var(--pink); }
+.cal-g { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; padding-bottom: 6px; }
+.cd.blank { pointer-events: none; }
+/* вид «Год»: по 3 месяца в ряд (на планшете — по 4) */
+.cal.yr { background: none; padding: 0; border-radius: 0; }
+.cal-y + .cal-y { margin-top: 10px; }
+.cal-yh { font-size: 30px; font-weight: 800; letter-spacing: -.02em; padding: 12px 4px 6px; font-variant-numeric: tabular-nums; }
+.cal-yh.cur { color: var(--pink); }
+.cal-yg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 8px; }
+@media (min-width: 700px) { .cal-yg { grid-template-columns: repeat(4, 1fr); gap: 10px 14px; } }
+.ym { display: flex; flex-direction: column; justify-content: flex-start; align-self: start; padding: 8px 2px 6px; border-radius: 16px; min-width: 0; }
+.ym:active { background: var(--card); }
+.ym b { display: block; font-size: 15px; font-weight: 750; padding: 0 3px 5px; color: var(--text); }
+.ym.cur b { color: var(--pink); }
+.mg { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 16px; row-gap: 1px; }
+.mg i { position: relative; display: grid; place-items: center; font-style: normal; font-size: 9.5px; letter-spacing: -.04em; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text2); }
+.mg i.plan::before { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; border: 1px dashed var(--c); }
+.mg i.plan.soft::before { opacity: .5; }
+.mg i.done { color: var(--c); font-weight: 800; }
+.mg i.now { color: var(--ink); font-weight: 800; z-index: 0; }
+.mg i.now::before { content: ""; position: absolute; z-index: -1; width: 15px; height: 15px; border-radius: 50%; background: var(--grad); border: 0; }
+@media (max-width: 340px) { .cal-yg { grid-template-columns: repeat(2, 1fr); gap: 6px 14px; } .mg i { font-size: 10.5px; } }
+@media (min-width: 700px) { .mg { grid-auto-rows: 22px; } .mg i { font-size: 12.5px; } .mg i.plan::before { width: 20px; height: 20px; } .mg i.now::before { width: 21px; height: 21px; } .ym b { font-size: 17px; } }
 .cd { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0 5px; min-height: 58px; border-radius: 16px; }
 .cd .n { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; position: relative; }
-.cd.out .n { color: #67594C; }
 .cd.plan .n::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1.8px dashed var(--c, var(--pink)); }
 .cd.plan.soft .n::before { opacity: .5; }
 .cd.now .n { background: var(--grad); color: var(--ink); font-weight: 800; }
@@ -464,8 +503,8 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
 @media (max-width: 350px) {
   #app { padding-left: 14px; padding-right: 14px; }
   .pager { margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
+  .cal-head { margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
   .top h1 { font-size: 30px; }
-  .cal-top h1, .cal-top h1 small { font-size: 22px; white-space: nowrap; }
   #tabs { width: calc(100% - 16px); grid-template-columns: 1fr 1fr 56px 1fr 1fr; padding: 0 2px; }
   .tab { font-size: 10px; letter-spacing: 0; }
   .tab-plus { width: 50px; height: 50px; }
@@ -669,8 +708,12 @@ const REDUCED = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motio
 
 // Цвета категорий — тёплые: рыжий, персиковый, мёд, терракота, карамель, крем, олива, латте (решение от 20.12.2026).
 // Имена — прежние (по ним цвет хранится в журнале), значения — новые.
-const COLORS = [['pink', '#FF9A52'], ['peach', '#FFC08F'], ['yellow', '#FFD173'], ['coral', '#EE7C5C'], ['lilac', '#D69A5E'], ['blue', '#F3E3C8'], ['mint', '#C7C69A'], ['snow', '#C9B5A3']];
-const COLOR = Object.fromEntries(COLORS);
+const COLORS = [ // ключи только дописывать: по ним категории хранят цвет; порядок — как в выборе
+  ['pink', '#FF9A52', 'Рыжий'], ['pumpkin', '#EC8540', 'Тыква'], ['apricot', '#FFB06A', 'Абрикос'], ['amber', '#F2A93B', 'Янтарь'], ['peach', '#FFC08F', 'Персик'], ['yellow', '#FFD173', 'Мёд'], ['mustard', '#E2B33F', 'Горчица'],
+  ['quince', '#DCC860', 'Айва'], ['wheat', '#EFD7A4', 'Пшеница'], ['blue', '#F3E3C8', 'Крем'], ['sand', '#D9BE93', 'Песок'], ['snow', '#C9B5A3', 'Латте'], ['lilac', '#D69A5E', 'Карамель'], ['cinnamon', '#BC7449', 'Корица'],
+  ['cocoa', '#A97C5D', 'Какао'], ['choco', '#8E5F48', 'Шоколад'], ['clay', '#DB8B67', 'Глина'], ['coral', '#EE7C5C', 'Терракота'], ['rust', '#D2643F', 'Ржавчина'], ['brick', '#C55548', 'Кирпич'], ['berry', '#B9707A', 'Брусника'],
+  ['plum', '#A98591', 'Слива'], ['mint', '#C7C69A', 'Олива'], ['sage', '#A8BC8E', 'Шалфей'], ['moss', '#8EA267', 'Мох'], ['fern', '#6F9B6C', 'Папоротник'], ['pine', '#7FA38E', 'Хвоя'], ['stone', '#A9A397', 'Камень']];
+const COLOR = Object.fromEntries(COLORS.map((c) => [c[0], c[1]]));
 const colorOf = (cat) => COLOR[cat && cat.color] || COLOR.pink;
 
 /* ===== js/10-core.js ===== */
@@ -679,7 +722,7 @@ const colorOf = (cat) => COLOR[cat && cat.color] || COLOR.pink;
 // поэтому здесь нет ни DOM, ни хранилища — только расчёты. Любая правка — с тестом в tests/core.js.
 //
 // Журнал (doc): { v, pet: {name, birth, note, u}, set: {tz, u},
-//   cats:   { id: {id, name, icon, color, what, dose, sch, rem, nx, o, u, d} },
+//   cats:   { id: {id, name, icon, color, mk, what, dose, sch, rem, nx, o, u, d} },  mk — значок в календаре
 //   recs:   { id: {id, cat, date, time, what, dose, note, slot, skip, u, d} },
 //   visits: { id: {id, date, time, clinic, reason, notes, rem, u, d} } }
 // Даты — строки «ГГГГ-ММ-ДД» по местному времени семьи, время — «ЧЧ:ММ». u — когда меняли (мс), d — удалено.
@@ -1058,6 +1101,7 @@ const Core = (() => {
     for (const [id, c] of Object.entries(doc.cats || {})) {
       if (!idOk(id) || !c || typeof c !== 'object') continue;
       const x = { id, name: str(c.name, 60), icon: str(c.icon, 24), color: str(c.color, 12), what: str(c.what, 120), dose: str(c.dose, 60), sch: cleanSch(c.sch), rem: cleanRem(c.rem), o: num(c.o), u: num(c.u) };
+      if (typeof c.mk === 'string' && /^[a-z]{2,12}$/.test(c.mk)) x.mk = c.mk; // значок в календаре (с 20.12.2026)
       if (c.nx && isDate(c.nx.date)) x.nx = { date: c.nx.date, for: isDate(c.nx.for) ? c.nx.for : '' };
       if (c.d) x.d = 1;
       out.cats[id] = x;
@@ -1180,6 +1224,38 @@ const ICONS = {
 const ICON_PICK = ['syringe', 'pill', 'capsule', 'drop', 'pipette', 'spray', 'tube', 'bottle', 'medkit', 'thermo', 'bandage', 'steth', 'testtube', 'shield', 'worm', 'bug', 'tick',
   'bath', 'bubbles', 'comb', 'scissors', 'claw', 'tooth', 'ear', 'eye', 'scale', 'bowl', 'fish', 'glass', 'leaf', 'litter', 'mouse', 'yarn', 'collar', 'carrier', 'house', 'plane',
   'paw', 'cat', 'heart', 'star', 'sparkle', 'gift', 'doc', 'calendar', 'bell', 'sun', 'moon'];
+
+// Значки для календаря (решение от 20.12.2026): совсем простые, видны под числом дня. Сделано — закрашен, по графику — контуром.
+const MARKS = {
+  dot: ['Точка', 'M6 6m-4 0a4 4 0 1 0 8 0a4 4 0 1 0 -8 0'],
+  drop: ['Капля', 'M6 1.1C6 1.1 2.1 5.5 2.1 8a3.9 3.9 0 0 0 7.8 0C9.9 5.5 6 1.1 6 1.1z'],
+  heart: ['Сердце', 'M6 10.7S1.1 7.6 1.1 4.3A2.65 2.65 0 0 1 6 2.9a2.65 2.65 0 0 1 4.9 1.4c0 3.3-4.9 6.4-4.9 6.4z'],
+  star: ['Звезда', 'M6 .8l1.6 3.3 3.6.5-2.6 2.5.6 3.6L6 9l-3.2 1.7.6-3.6L.8 4.6l3.6-.5z'],
+  leaf: ['Листик', 'M10.8 1.2C4.6 1.2 1.2 4.3 1.2 8.1c0 1.1.3 2 .7 2.7.8-2.9 2.8-5 5.6-6.4C5.1 6.2 3.5 8.3 2.7 11c.8.4 1.8.6 2.8.6 4.2 0 5.3-4.8 5.3-10.4z'],
+  paw: ['Лапка', 'M6 6.2c-2 0-3.5 1.7-3.5 3.1 0 1 .8 1.6 1.8 1.6.7 0 1.1-.3 1.7-.3s1 .3 1.7.3c1 0 1.8-.6 1.8-1.6 0-1.4-1.5-3.1-3.5-3.1zM2.3 4.7m-1.25 0a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0M4.6 2.5m-1.25 0a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0M7.4 2.5m-1.25 0a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0M9.7 4.7m-1.25 0a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0 -2.5 0'],
+  pill: ['Таблетка', 'M3.1 8.9a2.7 2.7 0 0 1 0-3.8l2-2a2.7 2.7 0 0 1 3.8 3.8l-2 2a2.7 2.7 0 0 1-3.8 0z'],
+  plus: ['Крестик', 'M4.5 1.4h3v3.1h3.1v3H7.5v3.1h-3V7.5H1.4v-3h3.1z'],
+  flower: ['Цветок', 'M6 3.3m-2.3 0a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0M8.7 6m-2.3 0a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0M6 8.7m-2.3 0a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0M3.3 6m-2.3 0a2.3 2.3 0 1 0 4.6 0a2.3 2.3 0 1 0 -4.6 0'],
+  moon: ['Месяц', 'M8.4 1.2A5 5 0 1 0 10.8 8.6 4 4 0 0 1 8.4 1.2z'],
+  bolt: ['Молния', 'M7.1.6 2.3 6.9h3.3l-.8 4.5 4.9-6.3H6.4z'],
+  diamond: ['Ромб', 'M6 .7 11.3 6 6 11.3.7 6z'],
+  tri: ['Треугольник', 'M6 1.3 11.1 10.5H.9z'],
+  square: ['Квадрат', 'M3 1.8h6A1.2 1.2 0 0 1 10.2 3v6A1.2 1.2 0 0 1 9 10.2H3A1.2 1.2 0 0 1 1.8 9V3A1.2 1.2 0 0 1 3 1.8z'],
+  hex: ['Шестиугольник', 'M6 .9 10.4 3.5V8.5L6 11.1 1.6 8.5V3.5z'],
+  check: ['Галочка', 'M.9 6.3 2.6 4.6 4.7 6.7 9.4 2 11.1 3.7 4.7 10.1z'],
+  spark: ['Искорка', 'M6 .6C6.5 3.9 8.1 5.5 11.4 6 8.1 6.5 6.5 8.1 6 11.4 5.5 8.1 3.9 6.5.6 6 3.9 5.5 5.5 3.9 6 .6z'],
+  sun: ['Солнышко', 'M6 6m-2.4 0a2.4 2.4 0 1 0 4.8 0a2.4 2.4 0 1 0 -4.8 0M10.60 6.00m-.85 0a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0M9.25 9.25m-.85 0a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0M6.00 10.60m-.85 0a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0M2.75 9.25m-.85 0a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0M1.40 6.00m-.85 0a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0M2.75 2.75m-.85 0a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0M6.00 1.40m-.85 0a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0M9.25 2.75m-.85 0a.85 .85 0 1 0 1.7 0a.85 .85 0 1 0 -1.7 0'],
+  cloud: ['Облачко', 'M3.4 9.8a2.4 2.4 0 0 1-.5-4.75A3.3 3.3 0 0 1 9.2 4.4a2.7 2.7 0 0 1-.1 5.4z'],
+  bell: ['Колокольчик', 'M6 1.1c-2.1 0-3.6 1.6-3.6 3.8v2.5L1.2 9h9.6L9.6 7.4V4.9C9.6 2.7 8.1 1.1 6 1.1zM4.5 9.9a1.5 1.5 0 0 0 3 0z'],
+  fish: ['Рыбка', 'M.8 6c1.6-2.3 3.7-3.3 5.9-3.3 1.4 0 2.5.6 3.2 1.5l1.5-1.6v6.8L9.9 7.8c-.7.9-1.8 1.5-3.2 1.5C4.5 9.3 2.4 8.3.8 6z'],
+};
+const MARK_IDS = Object.keys(MARKS);
+// значок категории: свой или подобранный по её большому значку
+const MARK_BY_ICON = { syringe: 'plus', pill: 'pill', capsule: 'pill', drop: 'drop', pipette: 'drop', spray: 'drop', bath: 'drop', bubbles: 'drop', glass: 'drop',
+  worm: 'leaf', bug: 'bolt', tick: 'bolt', shield: 'bolt', comb: 'flower', scissors: 'tri', claw: 'tri', tooth: 'star', ear: 'moon', eye: 'sun',
+  scale: 'diamond', bowl: 'dot', fish: 'fish', leaf: 'leaf', paw: 'paw', cat: 'paw', heart: 'heart', star: 'star', sparkle: 'star', sun: 'sun', moon: 'moon', medkit: 'plus', bandage: 'plus' };
+const markOf = (cat) => (cat && MARKS[cat.mk] ? cat.mk : (cat && MARK_BY_ICON[cat.icon]) || 'dot');
+const markSvg = (k, cls) => '<svg class="mk' + (cls ? ' ' + cls : '') + '" viewBox="0 0 12 12" aria-hidden="true"><path fill-rule="evenodd" d="' + (MARKS[k] || MARKS.dot)[1] + '"/></svg>';
 
 function icon(name, cls) {
   return '<svg class="ic' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" aria-hidden="true">' + (ICONS[name] || ICONS.paw) + '</svg>';
@@ -1548,8 +1624,9 @@ function refresh(remote) {
 }
 function go(tab) {
   TAB = tab; store.set('tab', tab);
-  render();
+  if (tab === 'cal') CAL.jump = true; // календарь открывается на нужном месяце, а не с начала листа
   window.scrollTo(0, 0);
+  render();
 }
 ACT.tab = (el) => {
   const id = el.dataset.id;
@@ -1896,9 +1973,9 @@ function ringHtml(p, inner) {
 function dotsHtml(m) {
   if (!m) return '<span class="dots"></span>';
   const seen = new Set(), out = [];
-  for (const x of m.done) if (!seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i style="--c:' + colorOf(x.cat) + '"></i>'); }
-  for (const x of m.plan) if (!x.missed && !seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i class="pl" style="--c:' + colorOf(x.cat) + '"></i>'); }
-  return '<span class="dots">' + out.slice(0, 4).join('') + '</span>';
+  for (const x of m.done) if (!seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i style="--c:' + colorOf(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
+  for (const x of m.plan) if (!x.missed && !seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i class="pl" style="--c:' + colorOf(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
+  return '<span class="dots">' + out.slice(0, 3).join('') + '</span>';
 }
 function weekHtml(d, today) {
   const mon = Core.addDays(d, -Core.weekday(d)), sun = Core.addDays(mon, 6);
@@ -2121,58 +2198,179 @@ ACT.dose = (el) => {
 };
 
 /* ===== js/55-cal.js ===== */
-// Экран «Календарь»: месяц (сделанное — точками, запланированное — пунктирным кружком). Касание дня открывает его в «Сегодня».
-// Месяцы листаются лентой: пальцем (соседний месяц въезжает за пальцем) и стрелками.
+// Экран «Календарь» (решение от 20.12.2026): один сплошной лист, прокручивается сверху вниз, как обычная страница.
+// Два вида — переключатель «Месяц / Год» сверху: месяцы подряд (сделанное — точками, запланированное — пунктирным кружком)
+// или годы подряд по 12 маленьких месяцев. Шапка закреплена и во время прокрутки не меняется — ничего не дёргается.
+// Ушли от сегодняшнего дня — поверх листа появляется «К сегодняшнему дню». Касание дня — этот день в «Сегодня»,
+// касание месяца в виде «Год» — этот месяц в виде «Месяц». Лист дописывается сам: вниз — на год, вверх — на год.
 const monthStart = (ym) => ym + '-01';
 const monthShift = (ym, n) => Core.addMonths(monthStart(ym), n).slice(0, 7);
+const CAL = { from: '', to: '', jump: true, tops: [], raf: 0, away: null }; // from/to — первый и последний месяц листа
+const CAL_BACK = 12, CAL_AHEAD = 18, CAL_MORE = 12;
+const calMin = () => monthShift(todayStr().slice(0, 7), -120); // не дальше 10 лет назад
+const calMode = () => (store.get('calmode', 'm') === 'y' ? 'y' : 'm');
+
+function calRange() {
+  const now = todayStr().slice(0, 7), want = VIEW.month || now;
+  let from = monthShift(now, -CAL_BACK), to = monthShift(now, CAL_AHEAD);
+  const first = Object.keys(IDX.byDate || {}).sort()[0];
+  if (first && first.slice(0, 7) < from) from = first.slice(0, 7) < calMin() ? calMin() : first.slice(0, 7);
+  if (want < from) from = want;
+  if (want > to) to = monthShift(want, 6);
+  if (!CAL.from || from < CAL.from) CAL.from = from;
+  if (!CAL.to || to > CAL.to) CAL.to = to;
+  if (calMode() === 'y') { CAL.from = CAL.from.slice(0, 4) + '-01'; CAL.to = CAL.to.slice(0, 4) + '-12'; } // в виде «Год» — целые годы
+}
+const wdRow = () => '<div class="cal-wd">' + Core.WD_SHORT.map((w, i) => '<span' + (i > 4 ? ' class="we"' : '') + '>' + w + '</span>').join('') + '</div>';
 
 SCREENS.cal = () => {
-  const today = todayStr();
-  if (!VIEW.month) VIEW.month = today.slice(0, 7);
-  const ym = VIEW.month;
-
-  let h = '<header class="cal-top"><h1>' + Core.MONTHS[+ym.slice(5) - 1] + ' <small>' + ym.slice(0, 4) + '</small></h1>'
-    + (ym !== today.slice(0, 7) ? '<button type="button" class="btn sm" data-a="cal-today">Сегодня</button>' : '')
-    + '<button type="button" class="top-btn" data-a="cal-move" data-n="-1" aria-label="Предыдущий месяц">' + icon('chevL') + '</button>'
-    + '<button type="button" class="top-btn" data-a="cal-move" data-n="1" aria-label="Следующий месяц">' + icon('chevR') + '</button></header>';
-  return h + '<div class="cal-box"><div class="pager">' + calGrid(ym, 'cal') + '</div><p class="cal-tip">Коснитесь дня, чтобы открыть его</p></div>';
+  const now = todayStr().slice(0, 7), y = calMode() === 'y';
+  if (!VIEW.month) VIEW.month = now;
+  calRange();
+  return '<div class="cal-head' + (y ? ' yr' : '') + '"><div class="seg" role="tablist">'
+    + '<button type="button" role="tab" data-a="cal-mode" data-id="m" aria-selected="' + !y + '">Месяц</button>'
+    + '<button type="button" role="tab" data-a="cal-mode" data-id="y" aria-selected="' + y + '">Год</button><i class="seg-t"></i></div>'
+    + (y ? '' : wdRow()) + '<button type="button" class="cal-back" data-a="cal-today" tabindex="-1" aria-hidden="true">' + icon('chevR') + '<span>К сегодняшнему дню</span></button></div>'
+    + '<div class="cal' + (y ? ' yr' : '') + '" id="cal">' + (y ? calYears(CAL.from, CAL.to) : calMonths(CAL.from, CAL.to)) + '</div>';
 };
-// сетка месяца — всегда 6 недель, чтобы соседние месяцы были одной высоты и лента листалась ровно
-function calGrid(ym, id) {
-  const today = todayStr(), first = monthStart(ym), open = shownDay();
-  const lead = Core.weekday(first), weeks = 6;
-  const from = Core.addDays(first, -lead), to = Core.addDays(from, weeks * 7 - 1);
-  const marks = Core.marks(DOC, IDX, from, to, today);
-  let h = '<div class="cal"' + (id ? ' id="' + id + '"' : '') + '><div class="cal-wd">' + Core.WD_SHORT.map((w, i) => '<span' + (i > 4 ? ' class="we"' : '') + '>' + w + '</span>').join('') + '</div><div class="cal-g">';
-  for (let i = 0; i < weeks * 7; i++) {
-    const d = Core.addDays(from, i), m = marks[d];
-    let cls = 'cd', style = '';
-    if (d.slice(0, 7) !== ym) cls += ' out';
-    if (d === today) cls += ' now';
-    if (d === open && d !== today) cls += ' sel';
-    if (m) {
-      const plan = m.plan.filter((x) => !x.missed);
-      if (plan.length) {
-        cls += ' plan';
-        if (plan.every((x) => !x.real)) cls += ' soft';
-        const late = d === today && plan.some((x) => x.real && !x.course && Core.diff(Core.nextDue(x.cat, IDX.last[x.cat.id]), today) < 0);
-        style = ' style="--c:' + (late ? COLOR.coral : colorOf(plan[0].cat)) + '"';
-      }
-    }
-    h += '<button type="button" class="' + cls + '" data-a="cal-day" data-d="' + d + '"' + style + ' aria-label="' + Core.dayMonth(d) + '"><span class="n">' + +d.slice(8) + '</span>' + dotsHtml(m) + '</button>';
-  }
-  return h + '</div></div>';
+// что запланировано на день: класс и цвет
+function calPlan(d, m, today) {
+  const plan = m ? m.plan.filter((x) => !x.missed) : [];
+  if (!plan.length) return { cls: '', style: '' };
+  const late = d === today && plan.some((x) => x.real && !x.course && Core.diff(Core.nextDue(x.cat, IDX.last[x.cat.id]), today) < 0);
+  return { cls: ' plan' + (plan.every((x) => !x.real) ? ' soft' : ''), style: ' style="--c:' + (late ? COLOR.coral : colorOf(plan[0].cat)) + '"' };
 }
+const lastOf = (ym) => Core.addDays(Core.addMonths(monthStart(ym), 1), -1);
+// месяцы с fromM по toM включительно, крупно
+function calMonths(fromM, toM) {
+  const today = todayStr(), open = shownDay(), now = today.slice(0, 7);
+  const marks = Core.marks(DOC, IDX, monthStart(fromM), lastOf(toM), today);
+  let h = '';
+  for (let ym = fromM; ym <= toM; ym = monthShift(ym, 1)) {
+    const first = monthStart(ym), lead = Core.weekday(first), len = Core.diff(Core.addMonths(first, 1), first);
+    h += '<section class="cal-m" data-m="' + ym + '"><h2 class="cal-mh' + (ym === now ? ' cur' : '') + '">' + Core.MONTHS[+ym.slice(5) - 1]
+      + (ym.slice(0, 4) !== now.slice(0, 4) ? ' <small>' + ym.slice(0, 4) + '</small>' : '') + '</h2><div class="cal-g">';
+    for (let i = 0; i < lead; i++) h += '<span class="cd blank"></span>';
+    for (let i = 0; i < len; i++) {
+      const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today);
+      const cls = 'cd' + (d === today ? ' now' : '') + (d === open && d !== today ? ' sel' : '') + p.cls;
+      h += '<button type="button" class="' + cls + '" data-a="cal-day" data-d="' + d + '"' + p.style + ' aria-label="' + Core.dayMonth(d) + '"><span class="n">' + (i + 1) + '</span>' + dotsHtml(m) + '</button>';
+    }
+    h += '</div></section>';
+  }
+  return h;
+}
+// годы целиком: по 12 маленьких месяцев
+function calYears(fromM, toM) {
+  const today = todayStr(), now = today.slice(0, 7);
+  const marks = Core.marks(DOC, IDX, monthStart(fromM), lastOf(toM), today);
+  let h = '';
+  for (let y = +fromM.slice(0, 4); y <= +toM.slice(0, 4); y++) {
+    h += '<section class="cal-y" data-m="' + y + '-01"><h2 class="cal-yh' + (y === +now.slice(0, 4) ? ' cur' : '') + '">' + y + '</h2><div class="cal-yg">';
+    for (let mo = 1; mo <= 12; mo++) {
+      const ym = y + '-' + String(mo).padStart(2, '0'), first = monthStart(ym), lead = Core.weekday(first), len = Core.diff(Core.addMonths(first, 1), first);
+      h += '<button type="button" class="ym' + (ym === now ? ' cur' : '') + '" data-a="cal-month" data-m="' + ym + '" aria-label="' + Core.MONTHS[mo - 1] + ' ' + y + '"><b>' + Core.MONTHS[mo - 1] + '</b><span class="mg">';
+      for (let i = 0; i < lead; i++) h += '<i></i>';
+      for (let i = 0; i < len; i++) {
+        const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today);
+        h += '<i class="' + ('md' + (d === today ? ' now' : '') + p.cls + (m && m.done.length ? ' done' : '')) + '"' + (p.style || (m && m.done.length ? ' style="--c:' + colorOf(m.done[0].cat) + '"' : '')) + '>' + (i + 1) + '</i>';
+      }
+      for (let i = lead + len; i < 42; i++) h += '<i></i>'; // всегда 6 недель: месяцы одной высоты
+      h += '</span></button>';
+    }
+    h += '</div></section>';
+  }
+  return h;
+}
+
+// где на странице начинается кусок (с поправкой на закреплённую шапку)
+const calHeadH = () => { const hd = $('.cal-head'); return hd ? hd.offsetHeight : 0; };
+const calTopOf = (sec) => sec.getBoundingClientRect().top + window.scrollY - calHeadH() + 2;
+const calSecs = () => [...document.querySelectorAll('.cal-m, .cal-y')];
+function calMeasure() { CAL.tops = calSecs().map((s) => [calTopOf(s), s.dataset.m, s.offsetHeight]); }
+// какой месяц сейчас сверху; виден ли сегодняшний — если нет, появляется «К сегодняшнему дню»
+function calTrack() {
+  CAL.raf = 0;
+  if (TAB !== 'cal' || !CAL.tops.length) return;
+  const y = window.scrollY + 1, H = window.innerHeight, yr = calMode() === 'y';
+  let m = CAL.tops[0][1];
+  for (const [t, ym] of CAL.tops) { if (t <= y) m = ym; else break; }
+  VIEW.month = yr ? (VIEW.month.slice(0, 4) === m.slice(0, 4) ? VIEW.month : m) : m;
+  const now = todayStr().slice(0, 7), key = yr ? now.slice(0, 4) + '-01' : now;
+  const cur = CAL.tops.find((x) => x[1] === key);
+  let away = 0; // 0 — сегодня видно, 1 — сегодня выше, −1 — ниже
+  if (cur) { const top = cur[0], bot = top + cur[2]; if (bot < y + 40) away = 1; else if (top > y + H - calHeadH() - 160) away = -1; }
+  if (away !== CAL.away) {
+    CAL.away = away;
+    const b = $('.cal-back');
+    if (b) { b.classList.toggle('on', !!away); b.classList.toggle('up', away === 1); b.tabIndex = away ? 0 : -1; b.setAttribute('aria-hidden', away ? 'false' : 'true'); }
+  }
+  calGrow();
+}
+// дописать лист, когда до края осталось меньше полутора экранов
+function calGrow() {
+  const cal = $('#cal');
+  if (!cal) return;
+  const H = window.innerHeight, docH = document.documentElement.scrollHeight, yr = calMode() === 'y';
+  const part = (a, b) => (yr ? calYears(a, b) : calMonths(a, b));
+  if (window.scrollY + H > docH - H * 1.5) {
+    const from = monthShift(CAL.to, 1);
+    CAL.to = monthShift(CAL.to, CAL_MORE);
+    cal.insertAdjacentHTML('beforeend', part(from, CAL.to));
+    calMeasure();
+  } else if (window.scrollY < H * 0.6 && CAL.from > calMin()) {
+    const to = monthShift(CAL.from, -1);
+    CAL.from = monthShift(CAL.from, -CAL_MORE);
+    if (CAL.from < calMin()) CAL.from = yr ? calMin().slice(0, 4) + '-01' : calMin();
+    const h0 = document.documentElement.scrollHeight;
+    cal.insertAdjacentHTML('afterbegin', part(CAL.from, to));
+    window.scrollBy(0, document.documentElement.scrollHeight - h0); // лист вырос сверху — остаёмся на том же месте
+    calMeasure();
+  }
+}
+// показать месяц ym сверху: сразу (при открытии) или плавно (кнопка «К сегодняшнему дню»)
+function calScrollTo(ym, smooth) {
+  const key = calMode() === 'y' ? ym.slice(0, 4) + '-01' : ym, sec = $('#cal [data-m="' + key + '"]');
+  if (!sec || !sec.matches('.cal-m, .cal-y')) return;
+  let top = calTopOf(sec);
+  if (calMode() === 'y' && ym === todayStr().slice(0, 7)) { // в виде «Год» — чтобы сегодняшний месяц был на виду
+    const cell = $('.ym[data-m="' + ym + '"]');
+    if (cell) top = Math.max(top, cell.getBoundingClientRect().top + window.scrollY - calHeadH() - 70);
+  }
+  window.scrollTo({ top: Math.max(0, top), behavior: smooth && !REDUCED() ? 'smooth' : 'auto' });
+}
+AFTER.push(() => {
+  if (TAB !== 'cal') { CAL.from = ''; CAL.to = ''; CAL.jump = true; CAL.away = null; return; }
+  calMeasure();
+  if (CAL.jump) { CAL.jump = false; calScrollTo(VIEW.month); calMeasure(); }
+  CAL.away = null;
+  calTrack();
+});
+window.addEventListener('scroll', () => { if (TAB === 'cal' && !CAL.raf) CAL.raf = requestAnimationFrame(calTrack); }, { passive: true });
+window.addEventListener('resize', () => { if (TAB === 'cal') { calMeasure(); calTrack(); } });
 
 ACT['cal-day'] = (el) => {
   const d = el.dataset.d;
   VIEW.tday = d === todayStr() ? '' : d;
   go('today');
 };
-ACT['cal-move'] = (el) => slide(+el.dataset.n);
-ACT['cal-today'] = () => { const now = todayStr().slice(0, 7); if (VIEW.month !== now) slide(VIEW.month < now ? 1 : -1, now); };
-SWIPES.cal = { area: '#cal', cur: () => VIEW.month, step: (m, dir) => monthShift(m, dir), set: (m) => { VIEW.month = m; },
-  panes: (f, t) => [['#cal', calGrid(t)]], fade: ['.cal-top h1'] };
+// сменить вид, не теряя места: тот же месяц (или его год) сверху; лист мягко проявляется
+function calSwitch(mode, ym) {
+  if (ym) VIEW.month = ym;
+  store.set('calmode', mode);
+  CAL.from = ''; CAL.to = ''; CAL.jump = true;
+  render();
+  const c = $('#cal');
+  if (c && c.animate && !REDUCED()) c.animate([{ opacity: 0, transform: 'scale(.985)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2, .8, .25, 1)' });
+}
+ACT['cal-mode'] = (el) => { if (el.dataset.id !== calMode()) calSwitch(el.dataset.id); };
+ACT['cal-month'] = (el) => calSwitch('m', el.dataset.m);
+ACT['cal-today'] = () => {
+  const now = todayStr().slice(0, 7);
+  const key = calMode() === 'y' ? now.slice(0, 4) + '-01' : now;
+  if (!$('#cal [data-m="' + key + '"]')) { VIEW.month = now; CAL.from = ''; CAL.to = ''; CAL.jump = true; render(); return; }
+  calScrollTo(now, true);
+};
 
 /* ===== js/60-history.js ===== */
 // Экран «История»: всё сделанное списком по месяцам, с отбором по категории.
@@ -2568,7 +2766,7 @@ function sheetCatEdit(id, preset, restart) {
   const rem = (cat && cat.rem) || { on: true, days: p.remDays || [1, 0], time: '10:00', rep: true };
   const form = {
     id: cat ? cat.id : newId(), isNew: !cat,
-    name: cat ? cat.name : p.name || '', icon: cat ? cat.icon : p.icon || 'paw', color: cat ? cat.color : p.color || 'pink',
+    name: cat ? cat.name : p.name || '', icon: cat ? cat.icon : p.icon || 'paw', color: cat ? cat.color : p.color || 'pink', mk: cat ? cat.mk || '' : '',
     what: cat ? cat.what || '' : '', dose: cat ? cat.dose || '' : '',
     mode: cat ? s.t || 'none' : p.mode || 'every',
     n: String(s.t === 'every' ? s.n : p.n || 1), unit: s.t === 'every' ? s.unit : p.unit || 'm', from: s.t === 'every' ? s.from : 'done',
@@ -2591,7 +2789,9 @@ function catEditBody(f) {
   }
   let h = '<div class="look"><button type="button" class="badge lg" style="--c:' + c + '" data-a="icon-toggle" aria-label="Выбрать значок">' + icon(f.icon) + '</button>'
     + '<input class="inp" type="text" data-f="name" value="' + esc(f.name) + '" placeholder="Название" maxlength="60" autocomplete="off" autocapitalize="sentences"></div>';
-  h += '<div class="fgroup"><div class="colors">' + COLORS.map(([k, v]) => '<button type="button" class="color' + (k === f.color ? ' on' : '') + '" style="--c:' + v + '" data-a="set-color" data-v="' + k + '" aria-label="Цвет"></button>').join('') + '</div></div>';
+  h += '<div class="fl">Цвет</div><div class="fgroup"><div class="colors">' + COLORS.map(([k, v, n]) => '<button type="button" class="color' + (k === f.color ? ' on' : '') + '" style="--c:' + v + '" data-a="set-color" data-v="' + k + '" aria-label="' + n + '"' + (k === f.color ? ' aria-pressed="true"' : '') + '></button>').join('') + '</div></div>';
+  const mk = markOf({ mk: f.mk, icon: f.icon });
+  h += '<div class="fl">Значок в календаре</div><div class="fgroup"><div class="marks" style="--c:' + c + '">' + MARK_IDS.map((k) => '<button type="button" class="mkb' + (k === mk ? ' on' : '') + '" data-a="set-mark" data-v="' + k + '" aria-label="' + MARKS[k][0] + '"' + (k === mk ? ' aria-pressed="true"' : '') + '>' + markSvg(k) + '</button>').join('') + '</div></div>';
   if (f.pick) {
     h += '<div class="icon-grid" style="--c:' + c + ';margin-bottom:16px">' + ICON_PICK.map((k) => '<button type="button" class="' + (k === f.icon ? 'on' : '') + '" data-a="set-icon" data-v="' + k + '" aria-label="Значок">' + icon(k) + '</button>').join('') + '</div>';
   } else {
@@ -2632,6 +2832,7 @@ function catEditBody(f) {
 ACT['icon-toggle'] = () => { const f = topForm(); f.pick = !f.pick; sheetRender(); };
 ACT['set-icon'] = (el) => { const f = topForm(); f.icon = el.dataset.v; f.pick = false; sheetRender(); $('.sheet-b', SHEETS[SHEETS.length - 1].el).scrollTop = 0; };
 ACT['set-color'] = (el) => { topForm().color = el.dataset.v; sheetRender(); };
+ACT['set-mark'] = (el) => { topForm().mk = el.dataset.v; sheetRender(); };
 ACT['time-add'] = () => {
   const f = topForm(), last = f.times[f.times.length - 1] || '09:00';
   const hh = Math.min(23, (+last.slice(0, 2) || 9) + (f.times.length === 1 ? 12 : 4));
@@ -2660,6 +2861,7 @@ ACT['cat-save'] = () => {
   }
   const cat = {
     id: f.id, name, icon: f.icon, color: f.color, what: f.what.trim(), dose: f.dose.trim(), sch,
+    mk: MARKS[f.mk] ? f.mk : markOf({ icon: f.icon }), // значок в календаре сохраняется: потом не зависит от большого значка
     rem: { on: f.mode !== 'none' && f.remOn, days: f.remDays.length ? f.remDays : [0], time: Core.isTime(f.remTime) ? f.remTime : '10:00', rep: f.rep },
     o: old ? old.o : Core.cats(DOC).reduce((m, c) => Math.max(m, c.o || 0), 0) + 1,
   };

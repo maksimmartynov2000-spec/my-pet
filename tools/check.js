@@ -184,9 +184,14 @@ function demo() {
   for (const [name, w, h] of QUICK ? SIZES.slice(0, 2) : SIZES) {
     const { ctx, page } = await open({ w, h, doc: demo(), clock: true, dpr: name === 'iphone15' ? 2 : 1 });
     await audit(page, name + ' «Сегодня»'); await shot(page, name + '-today'); await shot(page, name + '-today-full', true);
-    await tab(page, 'cal'); await audit(page, name + ' «Календарь»'); await shot(page, name + '-cal'); await shot(page, name + '-cal-full', true);
+    await tab(page, 'cal'); await tap(page, '[data-a="cal-mode"][data-id="y"]', 400); await audit(page, name + ' «Календарь», вид «Год»'); await shot(page, name + '-cal-year');
+    await tap(page, '[data-a="cal-mode"][data-id="m"]', 400); await audit(page, name + ' «Календарь»'); await shot(page, name + '-cal');
     ok(await page.locator('.cd').count() >= 35 && await page.locator('.cd.now').count() === 1 && await page.locator('.cd.plan').count() >= 5, name + ': в календаре месяц, сегодня и запланированные дни');
     ok(await page.locator('.cal-day').count() === 0, name + ': под календарём нет списка дня');
+    ok(await page.evaluate(() => {
+      const now = todayStr().slice(0, 7), sec = document.querySelector('.cal-m[data-m="' + now + '"]'), hd = document.querySelector('.cal-head').getBoundingClientRect();
+      return document.querySelectorAll('.cal-m').length >= 24 && Math.abs(sec.getBoundingClientRect().top - hd.bottom) < 8;
+    }), name + ': календарь — сплошной лист месяцев, открывается на текущем месяце под шапкой');
     await tap(page, '.cd[data-d="2026-12-21"]', 300);
     ok(await page.evaluate(() => TAB === 'today') && await h1(page) === '21 декабря' && await has(page, '#tswipe .task', 'Вычёсывание'), name + ': касание дня в календаре открывает его в «Сегодня»');
     ok(await page.evaluate(() => { const e = document.querySelector('#app h1'), r = e.getBoundingClientRect(), b = document.querySelector('.top-r').getBoundingClientRect(); return r.height < parseFloat(getComputedStyle(e).fontSize) * 1.6 && r.right <= b.left + 1; }), name + ': дата в шапке — в одну строку и не наезжает на кнопки');
@@ -255,8 +260,13 @@ function demo() {
     await tap(page, '.empty .chip:has-text("От глистов")');
     ok(await page.inputValue('.sheet-wrap.on [data-f="name"]') === 'От глистов' && await page.inputValue('.sheet-wrap.on [data-f="n"]') === '3', 'готовая категория открывается в редакторе с подставленным графиком');
     await page.fill('.sheet-wrap.on [data-f="what"]', 'Таблетка');
+    ok(await page.locator('.sheet-wrap.on .colors .color').count() >= 20 && await page.locator('.sheet-wrap.on .mkb').count() >= 12, 'в редакторе — 20+ цветов и простые значки для календаря');
+    await tap(page, '.sheet-wrap.on [data-a="set-color"][data-v="sage"]', 200);
+    await tap(page, '.sheet-wrap.on [data-a="set-mark"][data-v="drop"]', 200);
+    ok(await page.locator('.sheet-wrap.on .mkb.on[data-v="drop"]').count() === 1 && await page.locator('.sheet-wrap.on .color.on[data-v="sage"]').count() === 1, 'цвет и значок для календаря выбираются');
     await tap(page, '[data-a="cat-save"]');
     ok(await has(page, '.tasks .task', 'От глистов') && await has(page, '.hero', 'Осталось 1 дело'), 'новая категория со сроком сегодня — в «Нужно сделать»');
+    ok(await page.evaluate(() => { const c = Core.cats(DOC)[0]; return c.mk === 'drop' && c.color === 'sage' && document.querySelectorAll('.week .dots .mk').length >= 1; }), 'категория запомнила значок и цвет, значок виден под днём');
     await tap(page, '.tab-plus');
     ok(await has(page, '.sheet-wrap.on .chip', 'Прививка') && !(await has(page, '.sheet-wrap.on .chip', 'От глистов')), 'после первой категории готовые не пропали: в «+» — те, которых ещё нет');
     await closeAll(page);
@@ -326,18 +336,42 @@ function demo() {
     await tab(page, 'today');
     ok(await h1(page) === 'Сегодня', 'касание вкладки «Сегодня» возвращает к сегодняшнему дню');
 
-    // календарь
+    // календарь — сплошной лист сверху вниз
     await tab(page, 'cal');
-    const ym = await page.evaluate(() => VIEW.month);
-    ok(await page.locator('.cd.now').count() === 1, 'календарь открывается на текущем месяце');
-    await tap(page, '[data-a="cal-move"][data-n="1"]', 700); await tap(page, '[data-a="cal-move"][data-n="1"]', 700); await tap(page, '[data-a="cal-move"][data-n="1"]', 700);
-    ok(await page.locator('.cd.plan').count() >= 1 && await page.evaluate(() => VIEW.month) !== ym, 'через три месяца в календаре виден следующий срок');
-    await swipe(page, 60, 400, 330);
-    ok(await page.evaluate((m) => VIEW.month === Core.addMonths(m + '-01', 2).slice(0, 7), ym), 'месяц листается пальцем');
-    const midCal = await midDrag(page, 330, 400, 200, () => ({ cal: moved('#cal'), nb: document.querySelectorAll('.cal.pg-nb').length, n: document.querySelectorAll('#cal .cd').length }));
-    ok(midCal.cal && midCal.nb >= 1 && midCal.n === 42, 'посреди свайпа рядом виден соседний месяц, в месяце всегда 6 недель');
-    await tap(page, '[data-a="cal-today"]', 700);
-    ok(await page.locator('.cd.now').count() === 1, '«Сегодня» возвращает к текущему месяцу');
+    ok(await page.locator('.cd.now').count() === 1 && await page.evaluate(() => VIEW.month === todayStr().slice(0, 7)), 'календарь открывается на текущем месяце');
+    ok(await page.evaluate(() => { const m = Core.addMonths(todayStr(), 3).slice(0, 7); return document.querySelectorAll('.cal-m[data-m="' + m + '"] .cd.plan').length >= 1; }), 'ниже в листе виден следующий срок через три месяца');
+    await swipe(page, 330, 400, 60);
+    ok(await page.evaluate(() => VIEW.month === todayStr().slice(0, 7) && !document.querySelector('.pg-nb')), 'свайп вбок календарь не листает');
+    { // настоящая прокрутка пальцем: лист едет вверх, шапка с днями недели остаётся сверху
+      const c = await page.context().newCDPSession(page);
+      const y0 = await page.evaluate(() => window.scrollY);
+      await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 200, y: 650 }] });
+      for (let i = 1; i <= 12; i++) { await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 200, y: 650 - i * 40 }] }); await page.waitForTimeout(16); }
+      await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(400); await c.detach();
+      ok(await page.evaluate((y) => window.scrollY > y + 200 && Math.abs(document.querySelector('.cal-head').getBoundingClientRect().top) < 1, y0), 'лист прокручивается пальцем, шапка закреплена сверху');
+    }
+    const head0 = await page.evaluate(() => { const r = document.querySelector('.cal-head').getBoundingClientRect(), g = document.querySelector('.seg').getBoundingClientRect(); return [r.height, g.left, g.width].join(); });
+    await page.evaluate(() => { const s = document.querySelector('.cal-m[data-m="' + Core.addMonths(todayStr(), 14).slice(0, 7) + '"]'); window.scrollTo(0, calTopOf(s) + 10); });
+    await page.waitForTimeout(400);
+    ok(await page.locator('.cal-back.on').isVisible() && await page.evaluate(() => VIEW.month === Core.addMonths(todayStr(), 14).slice(0, 7)), 'ушли от сегодняшнего месяца — поверх листа «К сегодняшнему дню»');
+    ok(await page.evaluate((h) => { const r = document.querySelector('.cal-head').getBoundingClientRect(), g = document.querySelector('.seg').getBoundingClientRect(); return [r.height, g.left, g.width].join() === h; }, head0), 'шапка при прокрутке не меняется — ничего не дёргается');
+    const n0 = await page.locator('.cal-m').count();
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await page.waitForTimeout(300);
+    ok(await page.locator('.cal-m').count() > n0, 'лист сам дописывается вниз');
+    await tap(page, '.cal-back.on', 1500);
+    ok(await page.evaluate(() => { const sec = document.querySelector('.cal-m[data-m="' + todayStr().slice(0, 7) + '"]'), hd = document.querySelector('.cal-head').getBoundingClientRect(); return Math.abs(sec.getBoundingClientRect().top - hd.bottom) < 8; }) && await page.locator('.cal-back.on').count() === 0, '«К сегодняшнему дню» плавно возвращает и прячется');
+    await page.evaluate(() => window.scrollTo(0, 0)); await page.waitForTimeout(300);
+    ok(await page.evaluate(() => window.scrollY > 300), 'лист сам дописывается вверх и остаётся на месте');
+    // вид «Год» — открывается на годе того месяца, что был сверху
+    if (await page.locator('.cal-back.on').count()) await tap(page, '.cal-back.on', 1500);
+    await tap(page, '[data-a="cal-mode"][data-id="y"]', 500);
+    ok(await page.evaluate(() => { const y = todayStr().slice(0, 4), sec = document.querySelector('.cal-y[data-m="' + y + '-01"]'), cur = document.querySelector('.ym.cur').getBoundingClientRect();
+      return document.querySelectorAll('.cal-y').length >= 2 && sec.querySelectorAll('.ym').length === 12 && document.querySelectorAll('.mg i.now').length === 1 && cur.top >= 0 && cur.bottom <= window.innerHeight; }), 'вид «Год»: годы по 12 месяцев, сегодняшний месяц на виду');
+    ok(await page.evaluate(() => document.querySelectorAll('.mg i.plan').length >= 3), 'в виде «Год» видны запланированные дни');
+    const nextM = await page.evaluate(() => Core.addMonths(todayStr(), 3).slice(0, 7));
+    await tap(page, `.ym[data-m="${nextM}"]`, 500);
+    ok(await page.evaluate((m) => store.get('calmode') === 'm' && Math.abs(document.querySelector('.cal-m[data-m="' + m + '"]').getBoundingClientRect().top - document.querySelector('.cal-head').getBoundingClientRect().bottom) < 8, nextM), 'касание месяца в виде «Год» открывает его в виде «Месяц»');
     if (yest.slice(0, 7) === today.slice(0, 7)) {
       await tap(page, `.cd[data-d="${yest}"]`, 300);
       ok(await h1(page) === 'Вчера' && await has(page, '#tswipe .row', 'Дали с кормом'), 'касание дня в календаре открывает его в «Сегодня»');

@@ -34,6 +34,10 @@ const REDUCED = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motio
 
 // Цвета категорий — тёплые: рыжий, персиковый, мёд, терракота, карамель, крем, олива, латте (решение от 20.12.2026).
 // Имена — прежние (по ним цвет хранится в журнале), значения — новые.
-const COLORS = [['pink', '#FF9A52'], ['peach', '#FFC08F'], ['yellow', '#FFD173'], ['coral', '#EE7C5C'], ['lilac', '#D69A5E'], ['blue', '#F3E3C8'], ['mint', '#C7C69A'], ['snow', '#C9B5A3']];
-const COLOR = Object.fromEntries(COLORS);
+const COLORS = [ // ключи только дописывать: по ним категории хранят цвет; порядок — как в выборе
+  ['pink', '#FF9A52', 'Рыжий'], ['pumpkin', '#EC8540', 'Тыква'], ['apricot', '#FFB06A', 'Абрикос'], ['amber', '#F2A93B', 'Янтарь'], ['peach', '#FFC08F', 'Персик'], ['yellow', '#FFD173', 'Мёд'], ['mustard', '#E2B33F', 'Горчица'],
+  ['quince', '#DCC860', 'Айва'], ['wheat', '#EFD7A4', 'Пшеница'], ['blue', '#F3E3C8', 'Крем'], ['sand', '#D9BE93', 'Песок'], ['snow', '#C9B5A3', 'Латте'], ['lilac', '#D69A5E', 'Карамель'], ['cinnamon', '#BC7449', 'Корица'],
+  ['cocoa', '#A97C5D', 'Какао'], ['choco', '#8E5F48', 'Шоколад'], ['clay', '#DB8B67', 'Глина'], ['coral', '#EE7C5C', 'Терракота'], ['rust', '#D2643F', 'Ржавчина'], ['brick', '#C55548', 'Кирпич'], ['berry', '#B9707A', 'Брусника'],
+  ['plum', '#A98591', 'Слива'], ['mint', '#C7C69A', 'Олива'], ['sage', '#A8BC8E', 'Шалфей'], ['moss', '#8EA267', 'Мох'], ['fern', '#6F9B6C', 'Папоротник'], ['pine', '#7FA38E', 'Хвоя'], ['stone', '#A9A397', 'Камень']];
+const COLOR = Object.fromEntries(COLORS.map((c) => [c[0], c[1]]));
 const colorOf = (cat) => COLOR[cat && cat.color] || COLOR.pink;
