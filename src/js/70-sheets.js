@@ -115,21 +115,35 @@ ACT['rec-save'] = () => {
 };
 ACT['rec-del'] = () => { const f = topForm(); closeSheet(true); delRec(f.id); };
 
-// ---------- «Добавить» ----------
+// ---------- «Добавить»: свои категории и готовые, которых ещё нет ----------
 ACT.add = (el) => {
-  const today = todayStr(), d = el.dataset.d || (TAB === 'cal' && VIEW.day ? VIEW.day : today);
-  if (d > today) { sheetVisit(null, d); return; }
+  const today = todayStr();
+  let d = el.dataset.d || (TAB === 'today' && VIEW.tday ? VIEW.tday : today);
+  if (d > today) d = today; // запись — только о сделанном
   const cats = Core.cats(DOC);
   openSheet({
     title: d === today ? 'Что сделали?' : Core.dateText(d, today),
-    body: () => (cats.length ? '<div class="grid-cats">' + cats.map((c) => '<button type="button" class="gcat" data-a="add-rec" data-id="' + c.id + '" data-d="' + d + '">' + badgeHtml(c) + '<span>' + esc(c.name) + '</span></button>').join('') + '</div>' : '')
-      + '<div class="rows"><button type="button" class="row" data-a="add-visit" data-d="' + d + '">' + badgeHtml(VISIT_CAT, 'sm') + '<span class="row-t"><b>Визит к ветеринару</b><span>Записаться или внести прошедший</span></span>' + icon('chevR', 'chev') + '</button>'
-      + '<button type="button" class="row" data-a="add-cat"><span class="badge sm ghost" style="--c:' + COLOR.blue + '">' + icon('plus') + '</span><span class="row-t"><b>Новая категория</b><span>Прививки, таблетки, мытьё — что угодно</span></span>' + icon('chevR', 'chev') + '</button></div>',
+    body: () => {
+      const sug = presetChips(usedNames(), 'add-preset');
+      return (cats.length ? '<div class="grid-cats">' + cats.map((c) => '<button type="button" class="gcat" data-a="add-rec" data-id="' + c.id + '" data-d="' + d + '">' + badgeHtml(c) + '<span>' + esc(c.name) + '</span></button>').join('') + '</div>' : '')
+        + (sug ? '<div class="sub-h">' + (cats.length ? 'Ещё можно добавить' : 'Готовые категории') + '</div><div class="chips">' + sug + '</div>' : '')
+        + '<div class="rows" style="margin-top:16px"><button type="button" class="row" data-a="add-cat"><span class="badge sm ghost" style="--c:' + COLOR.pink + '">' + icon('plus') + '</span><span class="row-t"><b>Своя категория</b><span>Прививки, таблетки, мытьё — что угодно</span></span>' + icon('chevR', 'chev') + '</button></div>';
+    },
   });
 };
 ACT['add-rec'] = (el) => { closeSheet(); ACT['rec-new'](el); };
-ACT['add-visit'] = (el) => { closeSheet(); sheetVisit(null, el.dataset.d); };
 ACT['add-cat'] = () => { closeSheet(); sheetCatEdit(null, null); };
+ACT['add-preset'] = (el) => { closeSheet(); sheetCatEdit(null, PRESETS[+el.dataset.p]); };
+// «+ Категория» на экране «Сегодня»: готовые, которых ещё нет, или своя
+ACT['cat-pick'] = () => {
+  const sug = presetChips(usedNames(), 'add-preset');
+  if (!sug) { sheetCatEdit(null, null); return; }
+  openSheet({
+    title: 'Новая категория',
+    body: () => '<div class="sub-h">Готовые</div><div class="chips">' + presetChips(usedNames(), 'add-preset') + '</div>'
+      + '<div class="rows" style="margin-top:16px"><button type="button" class="row" data-a="add-cat"><span class="badge sm ghost" style="--c:' + COLOR.pink + '">' + icon('plus') + '</span><span class="row-t"><b>Своя категория</b><span>Название, значок и график — свои</span></span>' + icon('chevR', 'chev') + '</button></div>',
+  });
+};
 
 // ---------- редактор категории ----------
 const UNIT_WORDS = { d: ['день', 'дня', 'дней'], w: ['неделю', 'недели', 'недель'], m: ['месяц', 'месяца', 'месяцев'], y: ['год', 'года', 'лет'] };
@@ -250,7 +264,7 @@ ACT['cat-del'] = async () => {
   delCat(f.id);
 };
 
-// ---------- визит к ветеринару ----------
+// ---------- визит к ветеринару: новых больше не заводим, прежние открываются из «Истории» ----------
 function sheetVisit(id, date) {
   const v = id ? DOC.visits[id] : null, rem = (v && v.rem) || { on: true, days: [1, 0], time: '10:00' };
   const form = v ? { id, isNew: false, date: v.date, time: v.time || '', clinic: v.clinic || '', reason: v.reason || '', notes: v.notes || '', remOn: !!rem.on, remTime: rem.time, remDays: rem.days.slice() }
@@ -280,17 +294,51 @@ ACT['visit-save'] = () => {
 };
 ACT['visit-del'] = async () => {
   const f = topForm();
-  if (!(await ask({ title: 'Удалить визит?', text: 'Он исчезнет из календаря и истории.', ok: 'Удалить', danger: true }))) return;
+  if (!(await ask({ title: 'Удалить визит?', text: 'Он исчезнет из истории.', ok: 'Удалить', danger: true }))) return;
   closeSheet(true);
   delVisit(f.id);
 };
 
 // ---------- питомец ----------
+// Фото хранится только на этом телефоне (решение от 20.12.2026): уменьшенное, квадратом по середине.
+const PHOTO_PX = 360;
+function petAva(cls) {
+  const ph = store.get('photo', '');
+  return '<span class="pet-ava' + (ph ? ' ph' : '') + (cls ? ' ' + cls : '') + '">' + (ph ? '<img src="' + ph + '" alt="">' : icon('cat')) + '</span>';
+}
+function loadPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const w = img.naturalWidth, h = img.naturalHeight, side = Math.min(w, h);
+      if (!side) { reject(new Error('empty')); return; }
+      const c = document.createElement('canvas');
+      c.width = c.height = Math.min(PHOTO_PX, side);
+      c.getContext('2d').drawImage(img, (w - side) / 2, (h - side) / 2, side, side, 0, 0, c.width, c.height);
+      resolve(c.toDataURL('image/jpeg', 0.86));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bad')); };
+    img.src = url;
+  });
+}
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (!t.matches || !t.matches('input[data-photo]') || !t.files || !t.files[0]) return;
+  loadPhoto(t.files[0]).then((u) => {
+    if (!store.set('photo', u)) { toast('Не получилось сохранить фото — места на телефоне мало'); return; }
+    sheetRender(); render();
+  }).catch(() => toast('Это фото не открылось. Попробуйте другое'));
+  t.value = '';
+});
+ACT['photo-del'] = () => { store.del('photo'); sheetRender(); render(); };
 ACT.pet = () => {
   openSheet({
     title: 'Питомец',
     form: { name: DOC.pet.name || '', birth: DOC.pet.birth || '', note: DOC.pet.note || '' },
-    body: (f) => '<div class="look"><span class="pet-ava">' + icon('cat') + '</span><input class="inp" type="text" data-f="name" value="' + esc(f.name) + '" placeholder="Кличка" maxlength="40" autocomplete="off" autocapitalize="words"></div>'
+    body: (f) => '<div class="look"><label class="ava-pick" aria-label="Выбрать фото">' + petAva() + '<span class="ava-cam">' + icon('camera') + '</span><input type="file" accept="image/*" data-photo></label>'
+      + '<input class="inp" type="text" data-f="name" value="' + esc(f.name) + '" placeholder="Кличка" maxlength="40" autocomplete="off" autocapitalize="words"></div>'
+      + (store.get('photo', '') ? '<button type="button" class="sheet-link ph-del" data-a="photo-del">Убрать фото</button>' : '<p class="ph-tip">Коснитесь кружка, чтобы поставить фото. Оно хранится только на этом телефоне.</p>')
       + '<div class="fgroup"><div class="frow"><label>День рождения</label>' + fDate('birth', f.birth, 'max="' + todayStr() + '"') + '</div></div>'
       + '<textarea class="inp" data-f="note" placeholder="Особенности: вес, аллергии, номер чипа, корм" maxlength="2000">' + esc(f.note) + '</textarea>',
     foot: () => '<button type="button" class="btn pri wide" data-a="pet-save">Готово</button>',

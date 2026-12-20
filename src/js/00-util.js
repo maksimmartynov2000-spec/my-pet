@@ -32,7 +32,8 @@ const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platfo
 const IS_STANDALONE = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 const REDUCED = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-// Цвета категорий: розовый, голубой и их соседи.
-const COLORS = [['pink', '#FF9EBB'], ['blue', '#9CCBFF'], ['lilac', '#C9B6FF'], ['mint', '#8FE3C4'], ['peach', '#FFC89C'], ['yellow', '#FFE08A'], ['coral', '#FF9F92'], ['snow', '#DADEE8']];
+// Цвета категорий — тёплые: рыжий, персиковый, мёд, терракота, карамель, крем, олива, латте (решение от 20.12.2026).
+// Имена — прежние (по ним цвет хранится в журнале), значения — новые.
+const COLORS = [['pink', '#FF9A52'], ['peach', '#FFC08F'], ['yellow', '#FFD173'], ['coral', '#EE7C5C'], ['lilac', '#D69A5E'], ['blue', '#F3E3C8'], ['mint', '#C7C69A'], ['snow', '#C9B5A3']];
 const COLOR = Object.fromEntries(COLORS);
 const colorOf = (cat) => COLOR[cat && cat.color] || COLOR.pink;

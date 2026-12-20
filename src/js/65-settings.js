@@ -7,7 +7,7 @@ SCREENS.set = () => {
   const today = todayStr(), cats = Core.cats(DOC), pet = (DOC.pet.name || '').trim();
   const age = Core.ageText(DOC.pet.birth, today);
   let h = '<header class="top"><div><h1>Настройки</h1></div></header>';
-  h += '<button type="button" class="pet-card" data-a="pet"><span class="pet-ava">' + icon('cat') + '</span><span class="row-t"><b>' + (pet ? esc(pet) : 'Питомец') + '</b><span>' + (age || 'Кличка, день рождения, особенности') + '</span></span>' + icon('chevR', 'chev') + '</button>';
+  h += '<button type="button" class="pet-card" data-a="pet">' + petAva() + '<span class="row-t"><b>' + (pet ? esc(pet) : 'Питомец') + '</b><span>' + (age || 'Кличка, день рождения, особенности') + '</span></span>' + icon('chevR', 'chev') + '</button>';
 
   h += '<section><div class="sec-h"><h2>Категории</h2></div><div class="rows">'
     + cats.map((c) => '<button type="button" class="row" data-a="cat-edit" data-id="' + c.id + '">' + badgeHtml(c, 'sm') + '<span class="row-t"><b>' + esc(c.name) + '</b><span>' + cap(Core.schText(c, today)) + (c.rem && c.rem.on && c.sch.t !== 'none' ? '' : c.sch.t !== 'none' ? ' · без напоминания' : '') + '</span></span>' + icon('chevR', 'chev') + '</button>').join('')
@@ -150,7 +150,7 @@ ACT.import = () => {
     const doc = parseBackup(await file.text());
     if (!doc) { toast('Это не копия Buskoved'); return; }
     const n = Core.alive(doc.recs).length, c = Core.cats(doc).length, v = Core.alive(doc.visits).length;
-    const ok = await ask({ title: 'Восстановить из копии?', text: 'В файле: категорий — ' + c + ', записей — ' + n + ', визитов — ' + v + '. Они добавятся к тому, что есть сейчас; ничего не удалится.', ok: 'Восстановить' });
+    const ok = await ask({ title: 'Восстановить из копии?', text: 'В файле: категорий — ' + c + ', записей — ' + n + (v ? ', визитов — ' + v : '') + '. Они добавятся к тому, что есть сейчас; ничего не удалится.', ok: 'Восстановить' });
     if (ok) { importDoc(doc); toast('Готово — записи из копии добавлены'); }
   });
   inp.click();
@@ -158,7 +158,7 @@ ACT.import = () => {
 
 // ---------- знакомство ----------
 SCREENS.intro = () => '<div class="intro fade-in"><div class="art">' + icon('paw') + '</div><h1>Buskoved</h1>'
-  + '<p class="lead">Прививки, таблетки, мытьё и визиты к врачу — в одном календаре. Ничего не забудется.</p>'
+  + '<p class="lead">Прививки, таблетки, мытьё и любой уход — в одном календаре. Ничего не забудется.</p>'
   + '<div class="stack"><input class="inp big" type="text" data-f="name" value="' + esc(INTRO.name) + '" placeholder="Как зовут питомца?" maxlength="40" autocomplete="off" autocapitalize="words" data-enter="intro-go">'
   + '<button type="button" class="btn pri wide" data-a="intro-go">Начать</button>'
   + '<button type="button" class="btn wide ghost" data-a="intro-code">У меня есть код</button></div></div>';

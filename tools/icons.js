@@ -27,10 +27,10 @@ function svg(size, k) {
   const s = 1.36 * k; // лапка 220×200 в поле 512
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#262833"/><stop offset="1" stop-color="#15161B"/></linearGradient>
-    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFA9C4"/><stop offset=".5" stop-color="#CDB9FF"/><stop offset="1" stop-color="#9CCBFF"/></linearGradient>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2E241C"/><stop offset="1" stop-color="#16120F"/></linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD173"/><stop offset=".5" stop-color="#FFA85E"/><stop offset="1" stop-color="#F4855A"/></linearGradient>
     <radialGradient id="fur" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#FFC27F"/><stop offset=".6" stop-color="#F7A65A"/><stop offset="1" stop-color="#E5822F"/></radialGradient>
-    <linearGradient id="pad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFC4D4"/><stop offset="1" stop-color="#F58FAE"/></linearGradient>
+    <linearGradient id="pad" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFCDBE"/><stop offset="1" stop-color="#F2967F"/></linearGradient>
   </defs>
   <rect width="512" height="512" fill="url(#bg)"/>
   <circle cx="256" cy="256" r="${190 * k}" fill="none" stroke="url(#ring)" stroke-width="${14 * k}" stroke-linecap="round" stroke-dasharray="${2 * k} ${31.2 * k}" opacity=".95"/>
@@ -43,7 +43,7 @@ function svg(size, k) {
   const page = await browser.newPage();
   for (const [file, size, k] of [['apple-touch-icon.png', 180, 1], ['icon-192.png', 192, 1], ['icon-512.png', 512, 1], ['icon-maskable-512.png', 512, 0.78]]) {
     await page.setViewportSize({ width: size, height: size });
-    await page.setContent('<style>html,body{margin:0;background:#15161B}svg{display:block}</style>' + svg(size, k));
+    await page.setContent('<style>html,body{margin:0;background:#16120F}svg{display:block}</style>' + svg(size, k));
     await page.screenshot({ path: path.join(ROOT, file), clip: { x: 0, y: 0, width: size, height: size } });
     console.log(file, size);
   }

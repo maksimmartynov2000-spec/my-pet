@@ -1,10 +1,10 @@
 // Каркас интерфейса: вкладки, окна снизу, сообщения, нажатия (data-a) и поля форм (data-f).
 let TAB = store.get('tab', 'today');
-const VIEW = { month: '', day: '', hist: 'all', histMax: 60 };
+const VIEW = { month: '', tday: '', hist: 'all', histMax: 60 }; // tday — день, открытый в «Сегодня» ('' — сегодня)
 const SCREENS = {};  // имя вкладки → функция, которая возвращает разметку экрана
 const ACT = {};      // имя действия (data-a) → обработчик
 const TABS = [['today', 'Сегодня', 'paw'], ['cal', 'Календарь', 'calendar'], null, ['hist', 'История', 'list'], ['set', 'Настройки', 'gear']];
-const VISIT_CAT = { icon: 'steth', color: 'snow', name: 'Визит к ветеринару' };
+const VISIT_CAT = { icon: 'steth', color: 'snow', name: 'Визит к ветеринару' }; // визиты остались только в «Истории» (решение от 20.12.2026)
 
 const badgeHtml = (cat, cls) => '<span class="badge' + (cls ? ' ' + cls : '') + '" style="--c:' + colorOf(cat) + '">' + icon(cat.icon) + '</span>';
 const subOf = (x) => [x.what, x.dose].filter(Boolean).map(esc).join(' · ');
@@ -19,7 +19,7 @@ function render() {
     return;
   }
   if (!SCREENS[TAB]) TAB = 'today';
-  app.className = TAB === 'cal' ? 'wide' : '';
+  app.className = '';
   app.innerHTML = SCREENS[TAB]();
   tabs.hidden = false;
   tabs.innerHTML = TABS.map((t) => (t
@@ -38,10 +38,71 @@ function go(tab) {
   window.scrollTo(0, 0);
 }
 ACT.tab = (el) => {
-  if (el.dataset.id === TAB) { window.scrollTo({ top: 0, behavior: REDUCED() ? 'auto' : 'smooth' }); return; }
-  if (el.dataset.id === 'cal') { VIEW.month = ''; VIEW.day = ''; }
-  go(el.dataset.id);
+  const id = el.dataset.id;
+  if (id === 'today' && TAB === 'today' && VIEW.tday && VIEW.tday !== todayStr()) { slide(VIEW.tday < todayStr() ? 1 : -1, () => { VIEW.tday = ''; }); return; }
+  if (id === 'today') VIEW.tday = '';
+  if (id === TAB) { window.scrollTo({ top: 0, behavior: REDUCED() ? 'auto' : 'smooth' }); return; }
+  if (id === 'cal') VIEW.month = (VIEW.tday || todayStr()).slice(0, 7);
+  go(id);
 };
+
+// ---------- листание пальцем: дни в «Сегодня», месяцы в «Календаре» ----------
+// SWIPES[вкладка] = {area: где можно начать, move: что едет за пальцем, go(dir): перейти (+1 — дальше, −1 — назад)}.
+// Экран перерисовывается целиком, поэтому новый кусок въезжает уже новым элементом.
+const SWIPES = {};
+let SLIDING = false;
+function slide(dir, go, fromX) {
+  const conf = SWIPES[TAB], el = conf && $(conf.move);
+  const done = () => { SLIDING = false; };
+  if (!el || REDUCED() || !el.animate) { if (go) go(dir); else conf.go(dir); render(); return; }
+  SLIDING = true;
+  const w = el.offsetWidth || window.innerWidth, x0 = fromX || 0;
+  const out = el.animate([{ transform: 'translateX(' + x0 + 'px)', opacity: 1 - Math.min(Math.abs(x0) / w, 1) * 0.4 },
+    { transform: 'translateX(' + (-dir * w * 0.55) + 'px)', opacity: 0 }], { duration: 170, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
+  out.onfinish = () => {
+    if (go) go(dir); else conf.go(dir);
+    render();
+    if (window.scrollY > 0 && conf.top) window.scrollTo(0, 0);
+    const el2 = $(conf.move);
+    if (!el2) { done(); return; }
+    const a = el2.animate([{ transform: 'translateX(' + (dir * w * 0.4) + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2, .8, .25, 1)' });
+    a.onfinish = done; a.oncancel = done;
+  };
+}
+(() => {
+  let s = null;
+  document.addEventListener('touchstart', (e) => {
+    s = null;
+    const conf = SWIPES[TAB];
+    if (!conf || SLIDING || SHEETS.length || e.touches.length !== 1 || !e.target.closest || !e.target.closest(conf.area)) return;
+    const t = e.touches[0];
+    s = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, mode: 0, el: $(conf.move) };
+  }, { passive: true });
+  document.addEventListener('touchmove', (e) => {
+    if (!s || !s.el) return;
+    const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
+    if (!s.mode) {
+      if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) s.mode = 1;
+      else if (Math.abs(dy) > 10) { s = null; return; }
+      else return;
+    }
+    e.preventDefault();
+    s.dx = dx;
+    const w = s.el.offsetWidth || window.innerWidth;
+    s.el.style.transform = 'translateX(' + dx + 'px)';
+    s.el.style.opacity = String(1 - Math.min(Math.abs(dx) / w, 1) * 0.4);
+  }, { passive: false });
+  const end = (e) => {
+    if (!s || s.mode !== 1) { s = null; return; }
+    const { el, dx } = s, fast = Math.abs(dx) > 30 && Date.now() - s.t < 260, w = el.offsetWidth || window.innerWidth;
+    s = null;
+    if (e.type === 'touchend' && (Math.abs(dx) > w * 0.22 || fast)) { el.style.transform = ''; el.style.opacity = ''; slide(dx < 0 ? 1 : -1, null, dx); return; }
+    if (el.animate && !REDUCED()) el.animate([{ transform: 'translateX(' + dx + 'px)', opacity: el.style.opacity }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2, .8, .25, 1)' });
+    el.style.transform = ''; el.style.opacity = '';
+  };
+  document.addEventListener('touchend', end);
+  document.addEventListener('touchcancel', end);
+})();
 
 // ---------- окна снизу ----------
 const SHEETS = [];

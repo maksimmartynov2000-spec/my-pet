@@ -114,6 +114,18 @@ function demo() {
   const text = (page, sel) => page.locator(sel).first().innerText();
   const has = async (page, sel, t) => (await page.locator(sel).filter({ hasText: t }).count()) > 0;
   const tab = (page, id) => tap(page, `#tabs [data-a="tab"][data-id="${id}"]`, 250);
+  // настоящий свайп пальцем (касания через протокол браузера)
+  async function swipe(page, x0, y, x1) {
+    const c = await page.context().newCDPSession(page), steps = 10;
+    await c.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x0, y }] });
+    for (let i = 1; i <= steps; i++) { await c.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x0 + (x1 - x0) * i / steps, y }] }); await page.waitForTimeout(16); }
+    await c.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(800);
+    await c.detach();
+  }
+  const h1 = (page) => text(page, '#app h1');
+  // маленькая картинка для проверки фото (PNG 2×3)
+  const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
   const closeAll = async (page) => { for (let i = 0; i < 4 && (await page.locator('.sheet-wrap.on').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(380); } };
 
   // что не так с видом: прокрутка вбок, вылезло за экран, мелкие кнопки и поля
@@ -159,7 +171,18 @@ function demo() {
     await audit(page, name + ' «Сегодня»'); await shot(page, name + '-today'); await shot(page, name + '-today-full', true);
     await tab(page, 'cal'); await audit(page, name + ' «Календарь»'); await shot(page, name + '-cal'); await shot(page, name + '-cal-full', true);
     ok(await page.locator('.cd').count() >= 35 && await page.locator('.cd.now').count() === 1 && await page.locator('.cd.plan').count() >= 5, name + ': в календаре месяц, сегодня и запланированные дни');
-    await tap(page, '.cd[data-d="2026-12-23"]'); ok(await has(page, '.cal-day', 'Визит к ветеринару'), name + ': день в календаре показывает визит');
+    ok(await page.locator('.cal-day').count() === 0, name + ': под календарём нет списка дня');
+    await tap(page, '.cd[data-d="2026-12-21"]', 300);
+    ok(await page.evaluate(() => TAB === 'today') && await h1(page) === '21 декабря' && await has(page, '#tswipe .task', 'Вычёсывание'), name + ': касание дня в календаре открывает его в «Сегодня»');
+    ok(await page.evaluate(() => { const e = document.querySelector('#app h1'), r = e.getBoundingClientRect(), b = document.querySelector('.top-r').getBoundingClientRect(); return r.height < parseFloat(getComputedStyle(e).fontSize) * 1.6 && r.right <= b.left + 1; }), name + ': дата в шапке — в одну строку и не наезжает на кнопки');
+    await audit(page, name + ' будущий день'); await shot(page, name + '-day-next');
+    await tap(page, '[data-a="t-today"]', 700);
+    ok(await h1(page) === 'Сегодня', name + ': кнопка «Сегодня» возвращает к сегодняшнему дню');
+    await tap(page, '.wd[data-d="2026-12-17"]', 700);
+    ok(await h1(page) === '17 декабря' && await has(page, '.hero', 'Сделано'), name + ': касание дня в неделе — прошлый день, что сделано');
+    await audit(page, name + ' прошлый день'); await shot(page, name + '-day-past');
+    await tab(page, 'today');
+    ok(await h1(page) === 'Сегодня', name + ': вкладка «Сегодня» возвращает к сегодняшнему дню');
     await tab(page, 'hist'); await audit(page, name + ' «История»'); await shot(page, name + '-hist', true);
     await tab(page, 'set'); await audit(page, name + ' «Настройки»'); await shot(page, name + '-set', true);
     await tab(page, 'today');
@@ -176,7 +199,9 @@ function demo() {
     await audit(page, name + ' редактор курса'); await shot(page, name + '-courseedit');
     await closeAll(page);
     await tap(page, '.tab-plus'); await audit(page, name + ' «Добавить»'); await shot(page, name + '-add');
-    await tap(page, '.sheet-wrap.on [data-a="add-visit"]'); await audit(page, name + ' визит'); await shot(page, name + '-visit');
+    ok(await page.locator('.sheet-wrap.on [data-a="add-visit"]').count() === 0 && await has(page, '.sheet-wrap.on .chip', 'Взвешивание'), name + ': в «+» нет визита, есть готовые категории');
+    await closeAll(page);
+    await tap(page, '.chip.add[data-a="cat-pick"]'); await audit(page, name + ' новая категория'); await shot(page, name + '-catpick');
     await closeAll(page);
     await tap(page, '.sheet-wrap, .rows [data-a="rec"]'); await audit(page, name + ' запись'); await shot(page, name + '-rec');
     await closeAll(page);
@@ -210,6 +235,12 @@ function demo() {
     await page.fill('.sheet-wrap.on [data-f="what"]', 'Таблетка');
     await tap(page, '[data-a="cat-save"]');
     ok(await has(page, '.tasks .task', 'От глистов') && await has(page, '.hero', 'Осталось 1 дело'), 'новая категория со сроком сегодня — в «Нужно сделать»');
+    await tap(page, '.tab-plus');
+    ok(await has(page, '.sheet-wrap.on .chip', 'Прививка') && !(await has(page, '.sheet-wrap.on .chip', 'От глистов')), 'после первой категории готовые не пропали: в «+» — те, которых ещё нет');
+    await closeAll(page);
+    await tap(page, '.chip.add[data-a="cat-pick"]');
+    ok(await has(page, '.sheet-wrap.on .chip', 'Мытьё'), '«+ Категория» на «Сегодня» предлагает готовые');
+    await closeAll(page);
     ok(await page.evaluate(() => { const c = Core.cats(DOC)[0]; return c.rem.on && c.rem.days.join() === '0,1' && c.sch.t === 'every' && c.sch.unit === 'm'; }), 'категория записана с расписанием и напоминанием');
 
     await tap(page, '.task .go', 700);
@@ -236,34 +267,42 @@ function demo() {
     ok(await page.evaluate(() => Core.alive(DOC.recs).filter((r) => r.slot).length === 0), 'повторное касание снимает отметку приёма');
     await tap(page, '.tasks .task:has(.time) .go', 500);
 
-    // визит
-    await tap(page, '.tab-plus'); await tap(page, '[data-a="add-visit"]');
-    const vdate = await page.evaluate(() => Core.addDays(todayStr(), 4));
-    await page.fill('.sheet-wrap.on [data-f="date"]', vdate);
-    await page.fill('.sheet-wrap.on [data-f="time"]', '15:30');
-    await page.fill('.sheet-wrap.on [data-f="clinic"]', 'Клиника «Лапа»');
-    await tap(page, '[data-a="visit-save"]');
-    ok(await has(page, 'section:has-text("Впереди") .row', 'Визит к ветеринару'), 'визит к ветеринару — во «Впереди»');
+    // визитов больше нет
+    await tap(page, '.tab-plus');
+    ok(await page.locator('.sheet-wrap.on [data-a="add-visit"]').count() === 0, 'в «+» визита к ветеринару нет');
+    await closeAll(page);
+
+    // листание дней пальцем
+    await swipe(page, 330, 520, 60);
+    ok(await h1(page) === 'Завтра', 'свайп влево — завтрашний день');
+    await swipe(page, 60, 520, 330); await swipe(page, 60, 520, 330);
+    ok(await h1(page) === 'Вчера', 'свайп вправо — назад, вчерашний день');
+    await swipe(page, 200, 520, 170);
+    ok(await h1(page) === 'Вчера', 'короткое движение день не меняет');
+    // запись задним числом на прошлом дне
+    const yest = await page.evaluate(() => Core.addDays(todayStr(), -1));
+    await tap(page, '#tswipe [data-a="add"]'); await tap(page, '.gcat:has-text("От глистов")');
+    ok(await page.inputValue('.sheet-wrap.on [data-f="date"]') === yest, 'запись с прошлого дня — на этот день');
+    await page.fill('.sheet-wrap.on [data-f="note"]', 'Дали с кормом');
+    await tap(page, '[data-a="rec-save"]');
+    ok(await has(page, '#tswipe .row', 'Дали с кормом'), 'запись задним числом видна в этом дне');
+    await tab(page, 'today');
+    ok(await h1(page) === 'Сегодня', 'касание вкладки «Сегодня» возвращает к сегодняшнему дню');
 
     // календарь
     await tab(page, 'cal');
-    ok(await page.locator('.cd.sel.now').count() === 1, 'календарь открывается на сегодня');
-    if (vdate.slice(0, 7) !== today.slice(0, 7)) await tap(page, '[data-a="cal-move"][data-n="1"]', 250);
-    await tap(page, `.cd[data-d="${vdate}"]`, 250);
-    ok(await has(page, '.cal-day', 'Клиника «Лапа»') && await has(page, '.cal-day .btn', 'Запланировать визит'), 'в календаре на день визита — визит и «Запланировать визит»');
-    await tap(page, '[data-a="cal-move"][data-n="1"]', 200); await tap(page, '[data-a="cal-move"][data-n="1"]', 200); await tap(page, '[data-a="cal-move"][data-n="1"]', 200);
-    ok(await page.locator('.cd.plan').count() >= 1, 'через три месяца в календаре виден следующий срок');
-    await tap(page, '[data-a="cal-today"]', 200);
-    ok(await page.locator('.cd.sel.now').count() === 1, '«Сегодня» возвращает к текущему месяцу');
-    // запись задним числом из календаря
-    const yest = await page.evaluate(() => Core.addDays(todayStr(), -1));
+    const ym = await page.evaluate(() => VIEW.month);
+    ok(await page.locator('.cd.now').count() === 1, 'календарь открывается на текущем месяце');
+    await tap(page, '[data-a="cal-move"][data-n="1"]', 700); await tap(page, '[data-a="cal-move"][data-n="1"]', 700); await tap(page, '[data-a="cal-move"][data-n="1"]', 700);
+    ok(await page.locator('.cd.plan').count() >= 1 && await page.evaluate(() => VIEW.month) !== ym, 'через три месяца в календаре виден следующий срок');
+    await swipe(page, 60, 400, 330);
+    ok(await page.evaluate((m) => VIEW.month === Core.addMonths(m + '-01', 2).slice(0, 7), ym), 'месяц листается пальцем');
+    await tap(page, '[data-a="cal-today"]', 700);
+    ok(await page.locator('.cd.now').count() === 1, '«Сегодня» возвращает к текущему месяцу');
     if (yest.slice(0, 7) === today.slice(0, 7)) {
-      await tap(page, `.cd[data-d="${yest}"]`, 250);
-      await tap(page, '.cal-day [data-a="add"]'); await tap(page, '.gcat:has-text("От глистов")');
-      ok(await page.inputValue('.sheet-wrap.on [data-f="date"]') === yest, 'запись из календаря — на выбранный день');
-      await page.fill('.sheet-wrap.on [data-f="note"]', 'Дали с кормом');
-      await tap(page, '[data-a="rec-save"]');
-      ok(await has(page, '.cal-day .row', 'Дали с кормом'), 'запись задним числом видна в дне');
+      await tap(page, `.cd[data-d="${yest}"]`, 300);
+      ok(await h1(page) === 'Вчера' && await has(page, '#tswipe .row', 'Дали с кормом'), 'касание дня в календаре открывает его в «Сегодня»');
+      await tab(page, 'today');
     }
 
     // история
@@ -291,7 +330,7 @@ function demo() {
 
     // перезагрузка
     await page.reload(); await page.waitForTimeout(300);
-    ok(await page.evaluate(() => Core.cats(DOC).length === 2 && Core.alive(DOC.visits).length === 1 && TAB === 'hist'), 'после перезагрузки всё на месте, открыта та же вкладка');
+    ok(await page.evaluate(() => Core.cats(DOC).length === 2 && TAB === 'hist'), 'после перезагрузки всё на месте, открыта та же вкладка');
 
     // перенос срока и пропуск
     await tab(page, 'today');
@@ -323,8 +362,16 @@ function demo() {
     // питомец
     await tap(page, '.pet-card');
     await page.fill('.sheet-wrap.on [data-f="birth"]', await page.evaluate(() => Core.addMonths(todayStr(), -14)));
+    await page.setInputFiles('.sheet-wrap.on input[data-photo]', { name: 'cat.png', mimeType: 'image/png', buffer: PNG }); await page.waitForTimeout(400);
+    ok(await page.evaluate(() => /^data:image\/jpeg/.test(store.get('photo', ''))) && await page.locator('.sheet-wrap.on .pet-ava img').count() === 1, 'фото питомца выбирается и хранится на телефоне');
+    ok(await page.evaluate(() => !JSON.stringify(DOC).includes('data:image')), 'фото не попадает в общий журнал');
     await tap(page, '[data-a="pet-save"]');
-    ok(await has(page, '.pet-card', '1 год 2 месяца'), 'возраст питомца считается по дню рождения');
+    ok(await has(page, '.pet-card', '1 год 2 месяца') && await page.locator('.pet-card img').count() === 1, 'возраст питомца считается по дню рождения, фото — в карточке');
+    await tab(page, 'today');
+    ok(await page.locator('.top-pet img').count() === 1, 'фото — в кружке на «Сегодня»');
+    await tap(page, '[data-a="pet"]'); await shot(page, 'pet-photo'); await tap(page, '[data-a="photo-del"]', 300);
+    ok(await page.evaluate(() => !store.get('photo', '')) && await page.locator('.sheet-wrap.on .pet-ava img').count() === 0, 'фото можно убрать');
+    await closeAll(page); await tab(page, 'set');
     ok(await has(page, '.foot', 'версия 1'), 'в настройках — номер версии числом');
 
     // копия в файл и обратно

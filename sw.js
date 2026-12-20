@@ -1,7 +1,7 @@
 // Buskoved — служебный файл (service worker): открытие без интернета и уведомления.
 // Страница — из сети (свежая версия), без сети или за 4 секунды не ответила — из сохранённой копии.
 // Значки и manifest — из копии. Проверка обновления (?upd=) и сервер приложения сюда не попадают.
-const CACHE = 'bkv-v1';
+const CACHE = 'bkv-v2';
 const FILES = ['./', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
 
 self.addEventListener('install', (e) => {
