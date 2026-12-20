@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-20·536e84b8">
-<meta name="app-version" content="7">
+<meta name="app-build" content="2026-12-20·a6ec95e8">
+<meta name="app-version" content="8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#16120F">
@@ -141,7 +141,7 @@ section { margin-bottom: 26px; }
 .dots { display: flex; gap: 2px; height: 10px; align-items: center; justify-content: center; }
 .dots i { display: block; width: 10px; height: 10px; color: var(--c, var(--pink)); }
 .mk { display: block; width: 100%; height: 100%; fill: currentColor; }
-.dots i.pl .mk { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.dots i.pl .mk { opacity: .42; } /* по графику — тот же значок, бледнее: контур мелких значков сливался */
 .wd.now .dots i { color: var(--ink); }
 
 /* ---------- главная карточка дня ---------- */
@@ -351,6 +351,10 @@ select { background: none; }
 .color { width: 30px; height: 30px; border-radius: 50%; background: var(--c); position: relative; flex: none; }
 .color::before { content: ""; position: absolute; inset: -8px; }
 .color.on::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2.5px solid var(--c); }
+.color.own { display: block; overflow: visible; }
+.color.own:not(.on) { background: conic-gradient(from 90deg, #FF9A52, #FFD173, #A8BC8E, #52C2B4, #79B5F0, #9E7DE2, #E06A92, #FF9A52); }
+.color.own:not(.on)::after { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--card); }
+.color.own input { position: absolute; inset: -8px; width: calc(100% + 16px); height: calc(100% + 16px); opacity: 0; margin: 0; padding: 0; border: 0; cursor: pointer; z-index: 1; -webkit-appearance: none; appearance: none; }
 .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 10px; }
 .icon-grid button { aspect-ratio: 1; border-radius: 18px; display: grid; place-items: center; background: var(--card); color: var(--text2); }
 .icon-grid button .ic { width: 28px; height: 28px; }
@@ -706,15 +710,21 @@ const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platfo
 const IS_STANDALONE = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 const REDUCED = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-// Цвета категорий — тёплые: рыжий, персиковый, мёд, терракота, карамель, крем, олива, латте (решение от 20.12.2026).
-// Имена — прежние (по ним цвет хранится в журнале), значения — новые.
-const COLORS = [ // ключи только дописывать: по ним категории хранят цвет; порядок — как в выборе
-  ['pink', '#FF9A52', 'Рыжий'], ['pumpkin', '#EC8540', 'Тыква'], ['apricot', '#FFB06A', 'Абрикос'], ['amber', '#F2A93B', 'Янтарь'], ['peach', '#FFC08F', 'Персик'], ['yellow', '#FFD173', 'Мёд'], ['mustard', '#E2B33F', 'Горчица'],
-  ['quince', '#DCC860', 'Айва'], ['wheat', '#EFD7A4', 'Пшеница'], ['blue', '#F3E3C8', 'Крем'], ['sand', '#D9BE93', 'Песок'], ['snow', '#C9B5A3', 'Латте'], ['lilac', '#D69A5E', 'Карамель'], ['cinnamon', '#BC7449', 'Корица'],
-  ['cocoa', '#A97C5D', 'Какао'], ['choco', '#8E5F48', 'Шоколад'], ['clay', '#DB8B67', 'Глина'], ['coral', '#EE7C5C', 'Терракота'], ['rust', '#D2643F', 'Ржавчина'], ['brick', '#C55548', 'Кирпич'], ['berry', '#B9707A', 'Брусника'],
-  ['plum', '#A98591', 'Слива'], ['mint', '#C7C69A', 'Олива'], ['sage', '#A8BC8E', 'Шалфей'], ['moss', '#8EA267', 'Мох'], ['fern', '#6F9B6C', 'Папоротник'], ['pine', '#7FA38E', 'Хвоя'], ['stone', '#A9A397', 'Камень']];
+// Цвета категорий: 41 готовый — тёплые, природные, холодные и розовые (решение от 20.12.2026 «побольше разных»), и свой любой.
+// Имена первых — прежние (по ним цвет хранится в журнале), значения — новые.
+const COLORS = [ // ключи только дописывать: по ним категории хранят цвет; порядок — как в выборе (по 7 в ряд на iPhone)
+  ['pink', '#FF9A52', 'Рыжий'], ['pumpkin', '#EC8540', 'Тыква'], ['apricot', '#FFB06A', 'Абрикос'], ['amber', '#F2A93B', 'Янтарь'], ['peach', '#FFC08F', 'Персик'], ['coral', '#EE7C5C', 'Терракота'], ['rust', '#D2643F', 'Ржавчина'],
+  ['brick', '#C55548', 'Кирпич'], ['clay', '#DB8B67', 'Глина'], ['yellow', '#FFD173', 'Мёд'], ['mustard', '#E2B33F', 'Горчица'], ['quince', '#DCC860', 'Айва'], ['wheat', '#EFD7A4', 'Пшеница'], ['blue', '#F3E3C8', 'Крем'],
+  ['sand', '#D9BE93', 'Песок'], ['snow', '#C9B5A3', 'Латте'], ['lilac', '#D69A5E', 'Карамель'], ['cinnamon', '#BC7449', 'Корица'], ['cocoa', '#A97C5D', 'Какао'], ['choco', '#8E5F48', 'Шоколад'], ['stone', '#A9A397', 'Камень'],
+  ['lime', '#BFD86A', 'Лайм'], ['mint', '#C7C69A', 'Олива'], ['sage', '#A8BC8E', 'Шалфей'], ['moss', '#8EA267', 'Мох'], ['fern', '#6F9B6C', 'Папоротник'], ['pine', '#7FA38E', 'Хвоя'], ['aqua', '#8FDBC0', 'Мята'],
+  ['teal', '#52C2B4', 'Бирюза'], ['ice', '#C4E6F4', 'Лёд'], ['sky', '#9DD3F2', 'Небо'], ['azure', '#79B5F0', 'Голубой'], ['cobalt', '#6390E8', 'Синий'], ['indigo', '#8589E8', 'Индиго'], ['lavender', '#B9A9F2', 'Лаванда'],
+  ['violet', '#9E7DE2', 'Фиалка'], ['orchid', '#D48BDA', 'Орхидея'], ['rose', '#F4A3BD', 'Розовый'], ['raspb', '#E06A92', 'Малина'], ['berry', '#B9707A', 'Брусника'], ['plum', '#A98591', 'Слива']];
 const COLOR = Object.fromEntries(COLORS.map((c) => [c[0], c[1]]));
-const colorOf = (cat) => COLOR[cat && cat.color] || COLOR.pink;
+// цвет — ключ из COLORS или свой «#RRGGBB» (выбран в палитре телефона)
+const colorVal = (v) => (typeof v === 'string' && (COLOR[v] || (/^#[0-9a-f]{6}$/i.test(v) ? v : ''))) || '';
+const colorOf = (cat) => colorVal(cat && cat.color) || COLOR.pink;
+// цвет значка в календаре: свой (mc) или как у категории
+const markColor = (cat) => colorVal(cat && cat.mc) || colorOf(cat);
 
 /* ===== js/10-core.js ===== */
 // Ядро: даты, сроки категорий, курсы, напоминания, объединение копий журнала.
@@ -722,7 +732,7 @@ const colorOf = (cat) => COLOR[cat && cat.color] || COLOR.pink;
 // поэтому здесь нет ни DOM, ни хранилища — только расчёты. Любая правка — с тестом в tests/core.js.
 //
 // Журнал (doc): { v, pet: {name, birth, note, u}, set: {tz, u},
-//   cats:   { id: {id, name, icon, color, mk, what, dose, sch, rem, nx, o, u, d} },  mk — значок в календаре
+//   cats:   { id: {id, name, icon, color, mk, mc, what, dose, sch, rem, nx, o, u, d} },  mk — значок в календаре, mc — его цвет (ключ или #RRGGBB; нет — как у категории)
 //   recs:   { id: {id, cat, date, time, what, dose, note, slot, skip, u, d} },
 //   visits: { id: {id, date, time, clinic, reason, notes, rem, u, d} } }
 // Даты — строки «ГГГГ-ММ-ДД» по местному времени семьи, время — «ЧЧ:ММ». u — когда меняли (мс), d — удалено.
@@ -1101,7 +1111,8 @@ const Core = (() => {
     for (const [id, c] of Object.entries(doc.cats || {})) {
       if (!idOk(id) || !c || typeof c !== 'object') continue;
       const x = { id, name: str(c.name, 60), icon: str(c.icon, 24), color: str(c.color, 12), what: str(c.what, 120), dose: str(c.dose, 60), sch: cleanSch(c.sch), rem: cleanRem(c.rem), o: num(c.o), u: num(c.u) };
-      if (typeof c.mk === 'string' && /^[a-z]{2,12}$/.test(c.mk)) x.mk = c.mk; // значок в календаре (с 20.12.2026)
+      if (typeof c.mk === 'string' && /^[a-z]{2,12}$/.test(c.mk)) x.mk = c.mk;
+      if (typeof c.mc === 'string' && /^([a-z]{2,12}|#[0-9a-fA-F]{6})$/.test(c.mc)) x.mc = c.mc; // значок в календаре (с 20.12.2026)
       if (c.nx && isDate(c.nx.date)) x.nx = { date: c.nx.date, for: isDate(c.nx.for) ? c.nx.for : '' };
       if (c.d) x.d = 1;
       out.cats[id] = x;
@@ -1910,6 +1921,7 @@ function onField(e) {
   let v = t.type === 'checkbox' ? t.checked : t.value;
   if (t.dataset.i !== undefined) { form[f] = form[f].slice(); form[f][+t.dataset.i] = v; } else form[f] = v;
   if (t.dataset.touch) form[t.dataset.touch] = true;
+  if (t.type === 'color') { colorLive(t, form); return; }
   if (t.parentNode.classList.contains('dt')) { // свой текст поверх поля даты или времени
     const lab = dtLabel(t.type, v);
     t.parentNode.classList.toggle('empty', !lab);
@@ -1973,8 +1985,8 @@ function ringHtml(p, inner) {
 function dotsHtml(m) {
   if (!m) return '<span class="dots"></span>';
   const seen = new Set(), out = [];
-  for (const x of m.done) if (!seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i style="--c:' + colorOf(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
-  for (const x of m.plan) if (!x.missed && !seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i class="pl" style="--c:' + colorOf(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
+  for (const x of m.done) if (!seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i style="--c:' + markColor(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
+  for (const x of m.plan) if (!x.missed && !seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i class="pl" style="--c:' + markColor(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
   return '<span class="dots">' + out.slice(0, 3).join('') + '</span>';
 }
 function weekHtml(d, today) {
@@ -2238,7 +2250,7 @@ function calPlan(d, m, today) {
   const plan = m ? m.plan.filter((x) => !x.missed) : [];
   if (!plan.length) return { cls: '', style: '' };
   const late = d === today && plan.some((x) => x.real && !x.course && Core.diff(Core.nextDue(x.cat, IDX.last[x.cat.id]), today) < 0);
-  return { cls: ' plan' + (plan.every((x) => !x.real) ? ' soft' : ''), style: ' style="--c:' + (late ? COLOR.coral : colorOf(plan[0].cat)) + '"' };
+  return { cls: ' plan' + (plan.every((x) => !x.real) ? ' soft' : ''), style: ' style="--c:' + (late ? COLOR.coral : markColor(plan[0].cat)) + '"' };
 }
 const lastOf = (ym) => Core.addDays(Core.addMonths(monthStart(ym), 1), -1);
 // месяцы с fromM по toM включительно, крупно
@@ -2273,7 +2285,7 @@ function calYears(fromM, toM) {
       for (let i = 0; i < lead; i++) h += '<i></i>';
       for (let i = 0; i < len; i++) {
         const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today);
-        h += '<i class="' + ('md' + (d === today ? ' now' : '') + p.cls + (m && m.done.length ? ' done' : '')) + '"' + (p.style || (m && m.done.length ? ' style="--c:' + colorOf(m.done[0].cat) + '"' : '')) + '>' + (i + 1) + '</i>';
+        h += '<i class="' + ('md' + (d === today ? ' now' : '') + p.cls + (m && m.done.length ? ' done' : '')) + '"' + (p.style || (m && m.done.length ? ' style="--c:' + markColor(m.done[0].cat) + '"' : '')) + '>' + (i + 1) + '</i>';
       }
       for (let i = lead + len; i < 42; i++) h += '<i></i>'; // всегда 6 недель: месяцы одной высоты
       h += '</span></button>';
@@ -2766,7 +2778,7 @@ function sheetCatEdit(id, preset, restart) {
   const rem = (cat && cat.rem) || { on: true, days: p.remDays || [1, 0], time: '10:00', rep: true };
   const form = {
     id: cat ? cat.id : newId(), isNew: !cat,
-    name: cat ? cat.name : p.name || '', icon: cat ? cat.icon : p.icon || 'paw', color: cat ? cat.color : p.color || 'pink', mk: cat ? cat.mk || '' : '',
+    name: cat ? cat.name : p.name || '', icon: cat ? cat.icon : p.icon || 'paw', color: cat ? cat.color : p.color || 'pink', mk: cat ? cat.mk || '' : '', mc: cat ? cat.mc || '' : '', mcSame: !(cat && colorVal(cat.mc)),
     what: cat ? cat.what || '' : '', dose: cat ? cat.dose || '' : '',
     mode: cat ? s.t || 'none' : p.mode || 'every',
     n: String(s.t === 'every' ? s.n : p.n || 1), unit: s.t === 'every' ? s.unit : p.unit || 'm', from: s.t === 'every' ? s.from : 'done',
@@ -2782,16 +2794,18 @@ ACT['cat-new'] = (el) => sheetCatEdit(null, el.dataset.p !== undefined ? PRESETS
 ACT['cat-edit'] = (el) => sheetCatEdit(el.dataset.id);
 
 function catEditBody(f) {
-  const c = COLOR[f.color] || COLOR.pink, n = Math.max(1, parseInt(f.n, 10) || 1);
+  const c = colorVal(f.color) || COLOR.pink, mcol = f.mcSame ? c : colorVal(f.mc) || c, n = Math.max(1, parseInt(f.n, 10) || 1);
   const old = f.isNew ? null : DOC.cats[f.id];
   if (old && old.sch && old.sch.t === 'every' && !f.startTouched && f.mode === 'every') { // дату не трогали — показываем, какой она станет
     f.start = Core.nextDue({ sch: { t: 'every', n, unit: f.unit, from: f.from, start: old.sch.start }, nx: old.nx }, IDX.last[f.id]);
   }
   let h = '<div class="look"><button type="button" class="badge lg" style="--c:' + c + '" data-a="icon-toggle" aria-label="Выбрать значок">' + icon(f.icon) + '</button>'
     + '<input class="inp" type="text" data-f="name" value="' + esc(f.name) + '" placeholder="Название" maxlength="60" autocomplete="off" autocapitalize="sentences"></div>';
-  h += '<div class="fl">Цвет</div><div class="fgroup"><div class="colors">' + COLORS.map(([k, v, n]) => '<button type="button" class="color' + (k === f.color ? ' on' : '') + '" style="--c:' + v + '" data-a="set-color" data-v="' + k + '" aria-label="' + n + '"' + (k === f.color ? ' aria-pressed="true"' : '') + '></button>').join('') + '</div></div>';
+  h += '<div class="fl">Цвет</div><div class="fgroup">' + colorGrid('color', f.color) + '</div>';
   const mk = markOf({ mk: f.mk, icon: f.icon });
-  h += '<div class="fl">Значок в календаре</div><div class="fgroup"><div class="marks" style="--c:' + c + '">' + MARK_IDS.map((k) => '<button type="button" class="mkb' + (k === mk ? ' on' : '') + '" data-a="set-mark" data-v="' + k + '" aria-label="' + MARKS[k][0] + '"' + (k === mk ? ' aria-pressed="true"' : '') + '>' + markSvg(k) + '</button>').join('') + '</div></div>';
+  h += '<div class="fl">Значок в календаре</div><div class="fgroup"><div class="marks" style="--c:' + mcol + '">' + MARK_IDS.map((k) => '<button type="button" class="mkb' + (k === mk ? ' on' : '') + '" data-a="set-mark" data-v="' + k + '" aria-label="' + MARKS[k][0] + '"' + (k === mk ? ' aria-pressed="true"' : '') + '>' + markSvg(k) + '</button>').join('') + '</div></div>';
+  h += '<div class="fl">Цвет значка</div><div class="fgroup"><div class="frow"><label>Как у категории</label>' + fSwitch('mcSame', f.mcSame, 'data-re') + '</div>'
+    + (f.mcSame ? '' : colorGrid('mc', f.mc || f.color)) + '</div>';
   if (f.pick) {
     h += '<div class="icon-grid" style="--c:' + c + ';margin-bottom:16px">' + ICON_PICK.map((k) => '<button type="button" class="' + (k === f.icon ? 'on' : '') + '" data-a="set-icon" data-v="' + k + '" aria-label="Значок">' + icon(k) + '</button>').join('') + '</div>';
   } else {
@@ -2831,7 +2845,22 @@ function catEditBody(f) {
 }
 ACT['icon-toggle'] = () => { const f = topForm(); f.pick = !f.pick; sheetRender(); };
 ACT['set-icon'] = (el) => { const f = topForm(); f.icon = el.dataset.v; f.pick = false; sheetRender(); $('.sheet-b', SHEETS[SHEETS.length - 1].el).scrollTop = 0; };
-ACT['set-color'] = (el) => { topForm().color = el.dataset.v; sheetRender(); };
+// сетка цветов: готовые и последний — свой, из палитры телефона (родное поле лежит сверху невидимым)
+function colorGrid(field, val) {
+  const own = !COLOR[val] && colorVal(val), hex = own || '#FF9A52';
+  return '<div class="colors" data-cf="' + field + '">' + COLORS.map(([k, v, n]) => '<button type="button" class="color' + (k === val ? ' on' : '') + '" style="--c:' + v + '" data-a="set-color" data-f="' + field + '" data-v="' + k + '" aria-label="' + n + '"' + (k === val ? ' aria-pressed="true"' : '') + '></button>').join('')
+    + '<label class="color own' + (own ? ' on' : '') + '" style="--c:' + hex + '"><input type="color" data-f="' + field + '" value="' + hex.toLowerCase() + '" aria-label="Свой цвет"></label></div>';
+}
+ACT['set-color'] = (el) => { topForm()[el.dataset.f || 'color'] = el.dataset.v; sheetRender(); };
+// свой цвет: перерисовываем только то, что от него зависит, — иначе на iPhone закрылось бы окно выбора цвета
+function colorLive(t, f) {
+  const v = t.value, grid = t.closest('.colors'), lab = t.parentNode, sh = t.closest('.sheet-wrap');
+  if (!grid || !sh) return;
+  for (const b of grid.querySelectorAll('.color.on')) { b.classList.remove('on'); b.removeAttribute('aria-pressed'); }
+  lab.classList.add('on'); lab.style.setProperty('--c', v);
+  if (t.dataset.f === 'color') { const b = $('.look .badge', sh); if (b) b.style.setProperty('--c', v); }
+  if (t.dataset.f === 'mc' || f.mcSame) { const m = $('.marks', sh); if (m) m.style.setProperty('--c', v); }
+}
 ACT['set-mark'] = (el) => { topForm().mk = el.dataset.v; sheetRender(); };
 ACT['time-add'] = () => {
   const f = topForm(), last = f.times[f.times.length - 1] || '09:00';
@@ -2860,8 +2889,9 @@ ACT['cat-save'] = () => {
     sch = { t: 'course', start: f.cstart, days: d, times };
   }
   const cat = {
-    id: f.id, name, icon: f.icon, color: f.color, what: f.what.trim(), dose: f.dose.trim(), sch,
+    id: f.id, name, icon: f.icon, color: colorVal(f.color) ? f.color : 'pink', what: f.what.trim(), dose: f.dose.trim(), sch,
     mk: MARKS[f.mk] ? f.mk : markOf({ icon: f.icon }), // значок в календаре сохраняется: потом не зависит от большого значка
+    mc: f.mcSame ? '' : colorVal(f.mc) ? f.mc : f.color, // свой цвет значка; пусто — как у категории
     rem: { on: f.mode !== 'none' && f.remOn, days: f.remDays.length ? f.remDays : [0], time: Core.isTime(f.remTime) ? f.remTime : '10:00', rep: f.rep },
     o: old ? old.o : Core.cats(DOC).reduce((m, c) => Math.max(m, c.o || 0), 0) + 1,
   };

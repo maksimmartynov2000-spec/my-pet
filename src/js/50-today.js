@@ -8,8 +8,8 @@ function ringHtml(p, inner) {
 function dotsHtml(m) {
   if (!m) return '<span class="dots"></span>';
   const seen = new Set(), out = [];
-  for (const x of m.done) if (!seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i style="--c:' + colorOf(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
-  for (const x of m.plan) if (!x.missed && !seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i class="pl" style="--c:' + colorOf(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
+  for (const x of m.done) if (!seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i style="--c:' + markColor(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
+  for (const x of m.plan) if (!x.missed && !seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i class="pl" style="--c:' + markColor(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
   return '<span class="dots">' + out.slice(0, 3).join('') + '</span>';
 }
 function weekHtml(d, today) {

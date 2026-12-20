@@ -322,6 +322,7 @@ function onField(e) {
   let v = t.type === 'checkbox' ? t.checked : t.value;
   if (t.dataset.i !== undefined) { form[f] = form[f].slice(); form[f][+t.dataset.i] = v; } else form[f] = v;
   if (t.dataset.touch) form[t.dataset.touch] = true;
+  if (t.type === 'color') { colorLive(t, form); return; }
   if (t.parentNode.classList.contains('dt')) { // свой текст поверх поля даты или времени
     const lab = dtLabel(t.type, v);
     t.parentNode.classList.toggle('empty', !lab);

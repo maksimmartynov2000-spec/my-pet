@@ -32,12 +32,18 @@ const IS_IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platfo
 const IS_STANDALONE = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
 const REDUCED = () => !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-// Цвета категорий — тёплые: рыжий, персиковый, мёд, терракота, карамель, крем, олива, латте (решение от 20.12.2026).
-// Имена — прежние (по ним цвет хранится в журнале), значения — новые.
-const COLORS = [ // ключи только дописывать: по ним категории хранят цвет; порядок — как в выборе
-  ['pink', '#FF9A52', 'Рыжий'], ['pumpkin', '#EC8540', 'Тыква'], ['apricot', '#FFB06A', 'Абрикос'], ['amber', '#F2A93B', 'Янтарь'], ['peach', '#FFC08F', 'Персик'], ['yellow', '#FFD173', 'Мёд'], ['mustard', '#E2B33F', 'Горчица'],
-  ['quince', '#DCC860', 'Айва'], ['wheat', '#EFD7A4', 'Пшеница'], ['blue', '#F3E3C8', 'Крем'], ['sand', '#D9BE93', 'Песок'], ['snow', '#C9B5A3', 'Латте'], ['lilac', '#D69A5E', 'Карамель'], ['cinnamon', '#BC7449', 'Корица'],
-  ['cocoa', '#A97C5D', 'Какао'], ['choco', '#8E5F48', 'Шоколад'], ['clay', '#DB8B67', 'Глина'], ['coral', '#EE7C5C', 'Терракота'], ['rust', '#D2643F', 'Ржавчина'], ['brick', '#C55548', 'Кирпич'], ['berry', '#B9707A', 'Брусника'],
-  ['plum', '#A98591', 'Слива'], ['mint', '#C7C69A', 'Олива'], ['sage', '#A8BC8E', 'Шалфей'], ['moss', '#8EA267', 'Мох'], ['fern', '#6F9B6C', 'Папоротник'], ['pine', '#7FA38E', 'Хвоя'], ['stone', '#A9A397', 'Камень']];
+// Цвета категорий: 41 готовый — тёплые, природные, холодные и розовые (решение от 20.12.2026 «побольше разных»), и свой любой.
+// Имена первых — прежние (по ним цвет хранится в журнале), значения — новые.
+const COLORS = [ // ключи только дописывать: по ним категории хранят цвет; порядок — как в выборе (по 7 в ряд на iPhone)
+  ['pink', '#FF9A52', 'Рыжий'], ['pumpkin', '#EC8540', 'Тыква'], ['apricot', '#FFB06A', 'Абрикос'], ['amber', '#F2A93B', 'Янтарь'], ['peach', '#FFC08F', 'Персик'], ['coral', '#EE7C5C', 'Терракота'], ['rust', '#D2643F', 'Ржавчина'],
+  ['brick', '#C55548', 'Кирпич'], ['clay', '#DB8B67', 'Глина'], ['yellow', '#FFD173', 'Мёд'], ['mustard', '#E2B33F', 'Горчица'], ['quince', '#DCC860', 'Айва'], ['wheat', '#EFD7A4', 'Пшеница'], ['blue', '#F3E3C8', 'Крем'],
+  ['sand', '#D9BE93', 'Песок'], ['snow', '#C9B5A3', 'Латте'], ['lilac', '#D69A5E', 'Карамель'], ['cinnamon', '#BC7449', 'Корица'], ['cocoa', '#A97C5D', 'Какао'], ['choco', '#8E5F48', 'Шоколад'], ['stone', '#A9A397', 'Камень'],
+  ['lime', '#BFD86A', 'Лайм'], ['mint', '#C7C69A', 'Олива'], ['sage', '#A8BC8E', 'Шалфей'], ['moss', '#8EA267', 'Мох'], ['fern', '#6F9B6C', 'Папоротник'], ['pine', '#7FA38E', 'Хвоя'], ['aqua', '#8FDBC0', 'Мята'],
+  ['teal', '#52C2B4', 'Бирюза'], ['ice', '#C4E6F4', 'Лёд'], ['sky', '#9DD3F2', 'Небо'], ['azure', '#79B5F0', 'Голубой'], ['cobalt', '#6390E8', 'Синий'], ['indigo', '#8589E8', 'Индиго'], ['lavender', '#B9A9F2', 'Лаванда'],
+  ['violet', '#9E7DE2', 'Фиалка'], ['orchid', '#D48BDA', 'Орхидея'], ['rose', '#F4A3BD', 'Розовый'], ['raspb', '#E06A92', 'Малина'], ['berry', '#B9707A', 'Брусника'], ['plum', '#A98591', 'Слива']];
 const COLOR = Object.fromEntries(COLORS.map((c) => [c[0], c[1]]));
-const colorOf = (cat) => COLOR[cat && cat.color] || COLOR.pink;
+// цвет — ключ из COLORS или свой «#RRGGBB» (выбран в палитре телефона)
+const colorVal = (v) => (typeof v === 'string' && (COLOR[v] || (/^#[0-9a-f]{6}$/i.test(v) ? v : ''))) || '';
+const colorOf = (cat) => colorVal(cat && cat.color) || COLOR.pink;
+// цвет значка в календаре: свой (mc) или как у категории
+const markColor = (cat) => colorVal(cat && cat.mc) || colorOf(cat);
