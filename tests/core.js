@@ -213,6 +213,13 @@ eq(cl.visits.vis01.rem.on, false, 'визит без напоминания');
 eq(C.canon(C.clean(cl)), C.canon(cl), 'повторная проверка ничего не меняет');
 eq(C.canon(C.clean(null)), C.canon(C.empty()), 'пустой журнал вместо мусора');
 eq(C.canon(C.clean(doc)), C.canon(C.clean(JSON.parse(JSON.stringify(doc)))), 'настоящий журнал проходит проверку');
+{ // значок в календаре: сохраняется, мусор отбрасывается, старые категории без него не меняются
+  const c0 = { id: 'catMK1', name: 'Мытьё', icon: 'bath', color: 'apricot', sch: { t: 'none' }, u: 5 };
+  const ok1 = C.clean({ cats: { catMK1: Object.assign({}, c0, { mk: 'drop' }) } }).cats.catMK1;
+  eq(ok1.mk + '|' + ok1.color, 'drop|apricot', 'значок в календаре и новый цвет сохраняются');
+  eq(C.clean({ cats: { catMK1: Object.assign({}, c0, { mk: '<b>x</b>' }) } }).cats.catMK1.mk, undefined, 'мусор вместо значка отбрасывается');
+  eq('mk' in C.clean({ cats: { catMK1: c0 } }).cats.catMK1, false, 'у старой категории без значка поле не появляется');
+}
 
 console.log(fails ? `\nНе прошло: ${fails} из ${n}` : `\nВсё прошло (${n} проверок)`);
 process.exit(fails ? 1 : 0);

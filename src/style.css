@@ -77,10 +77,10 @@ h1, h2, h3, p { margin: 0; }
 .top-pet img, .pet-ava img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 50%; }
 .top-pet.ph { box-shadow: 0 0 0 2px var(--pink); }
 /* листание пальцем: по вертикали прокручивает браузер, по горизонтали — мы */
-.top, .week, #tswipe, .cal { touch-action: pan-y; }
+.top, .week, #tswipe { touch-action: pan-y; }
 /* лента: блок и его сосед на время жеста; по бокам обрезается у края экрана */
 .pager { position: relative; overflow-x: clip; margin-left: -18px; margin-right: -18px; padding-left: 18px; padding-right: 18px; }
-.pager > .week, .pager > .swipe, .pager > .cal { will-change: transform; backface-visibility: hidden; }
+.pager > .week, .pager > .swipe { will-change: transform; backface-visibility: hidden; }
 .pg-nb { pointer-events: none; }
 
 section { margin-bottom: 26px; }
@@ -113,11 +113,11 @@ section { margin-bottom: 26px; }
 .wd.past b { color: var(--muted); }
 .wd.sel { background: var(--card2); color: var(--text); box-shadow: inset 0 0 0 2px var(--pink); }
 .wd.sel b { color: var(--text); }
-.dots { display: flex; gap: 3px; height: 7px; align-items: center; justify-content: center; }
-.dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--c, var(--pink)); }
-.dots i.pl { background: none; border: 1.5px solid var(--c, var(--pink)); }
-.wd.now .dots i { background: var(--ink); }
-.wd.now .dots i.pl { background: none; border-color: var(--ink); }
+.dots { display: flex; gap: 2px; height: 10px; align-items: center; justify-content: center; }
+.dots i { display: block; width: 10px; height: 10px; color: var(--c, var(--pink)); }
+.mk { display: block; width: 100%; height: 100%; fill: currentColor; }
+.dots i.pl .mk { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.wd.now .dots i { color: var(--ink); }
 
 /* ---------- главная карточка дня ---------- */
 .hero { display: flex; align-items: center; gap: 16px; padding: 18px; border-radius: 26px; margin-bottom: 26px; background: linear-gradient(135deg, rgba(255, 168, 94, .17), rgba(255, 209, 115, .08)), var(--card); border: 1px solid rgba(255, 255, 255, .06); }
@@ -317,7 +317,12 @@ select { background: none; }
 .look { display: flex; align-items: center; gap: 14px; margin-bottom: 14px; }
 .look .badge { cursor: pointer; }
 .look .inp { flex: 1; }
-.colors { display: flex; padding: 16px 14px; justify-content: space-between; }
+.colors { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 6px 4px; padding: 10px 8px; justify-items: center; }
+.colors .color { margin: 7px 0; }
+.marks { display: grid; grid-template-columns: repeat(auto-fill, minmax(44px, 1fr)); gap: 4px; padding: 8px; }
+.mkb { display: grid; place-items: center; height: 44px; border-radius: 14px; color: var(--c); }
+.mkb .mk { width: 18px; height: 18px; }
+.mkb.on { background: var(--card2); box-shadow: inset 0 0 0 2px var(--c); }
 .color { width: 30px; height: 30px; border-radius: 50%; background: var(--c); position: relative; flex: none; }
 .color::before { content: ""; position: absolute; inset: -8px; }
 .color.on::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2.5px solid var(--c); }
@@ -336,19 +341,53 @@ select { background: none; }
 .gcat > span:last-child { font-size: 13.500px; font-weight: 600; line-height: 1.2; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ---------- календарь ---------- */
-.cal-top { display: flex; align-items: center; gap: 8px; margin: 6px 2px 14px; }
-.cal-top h1 { flex: 1; font-size: 30px; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; }
-.cal-top h1 small { font-size: 30px; font-weight: 400; color: var(--muted); }
-.cal-box { max-width: 640px; margin: 0 auto; }
-.cal-tip { text-align: center; font-size: 14px; color: var(--muted); margin-top: 12px; }
-.cal { background: var(--card); border-radius: 26px; padding: 14px 10px 10px; touch-action: pan-y; }
-.cal-wd { display: grid; grid-template-columns: repeat(7, 1fr); margin-bottom: 6px; }
+.cal-head { position: sticky; top: 0; z-index: 5; background: var(--bg); margin: calc(-14px - var(--st)) -18px 0; padding: calc(var(--st) + 14px) 18px 0; }
+.cal-head::after { content: ""; position: absolute; left: 0; right: 0; bottom: -14px; height: 14px; background: linear-gradient(var(--bg), rgba(22, 18, 15, 0)); pointer-events: none; }
+.cal-head.yr { padding-bottom: 6px; }
+/* переключатель «Месяц / Год»: бегунок едет, ширина и надписи не меняются */
+.seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; width: min(100%, 280px); margin: 4px auto 14px; padding: 4px; border-radius: 16px; background: var(--card); }
+.seg button { position: relative; z-index: 1; min-height: 44px; border-radius: 12px; font-size: 16px; font-weight: 700; text-align: center; color: var(--muted); transition: color .25s; }
+.seg button[aria-selected="true"] { color: var(--ink); }
+.seg-t { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(50% - 4px); border-radius: 12px; background: var(--grad); box-shadow: 0 2px 10px rgba(255, 154, 82, .25); transition: transform .3s cubic-bezier(.3, .8, .3, 1); }
+.cal-head.yr .seg-t { transform: translateX(100%); }
+/* «К сегодняшнему дню» — поверх листа, появляется и прячется, ничего не сдвигая */
+.cal-back { position: absolute; left: 50%; top: calc(100% + 10px); display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 18px 0 12px; border-radius: 22px; background: rgba(51, 42, 34, .94); color: var(--text); font-size: 15px; font-weight: 700; white-space: nowrap; box-shadow: 0 8px 26px rgba(0, 0, 0, .45); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); opacity: 0; transform: translate(-50%, -8px) scale(.96); pointer-events: none; transition: opacity .22s, transform .3s cubic-bezier(.3, .8, .3, 1); }
+.cal-back .ic { width: 18px; height: 18px; stroke-width: 2.4; transform: rotate(90deg); color: var(--pink); transition: transform .2s; }
+.cal-back.up .ic { transform: rotate(-90deg); }
+.cal-back.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
+.cal-head .cal-wd, .cal { max-width: 640px; margin-left: auto; margin-right: auto; }
+.cal-wd { display: grid; grid-template-columns: repeat(7, 1fr); padding: 0 10px 8px; }
 .cal-wd span { text-align: center; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .cal-wd span.we { color: #C99A7E; }
-.cal-g { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; }
+.cal { background: var(--card); border-radius: 26px; padding: 4px 10px 12px; margin-top: 4px; }
+.cal-m + .cal-m { border-top: 1px solid var(--line); }
+.cal-mh { font-size: 21px; font-weight: 800; letter-spacing: -.01em; padding: 14px 8px 8px; }
+.cal-mh small { font-size: inherit; font-weight: 400; color: var(--muted); }
+.cal-mh.cur { color: var(--pink); }
+.cal-g { display: grid; grid-template-columns: repeat(7, 1fr); row-gap: 2px; padding-bottom: 6px; }
+.cd.blank { pointer-events: none; }
+/* вид «Год»: по 3 месяца в ряд (на планшете — по 4) */
+.cal.yr { background: none; padding: 0; border-radius: 0; }
+.cal-y + .cal-y { margin-top: 10px; }
+.cal-yh { font-size: 30px; font-weight: 800; letter-spacing: -.02em; padding: 12px 4px 6px; font-variant-numeric: tabular-nums; }
+.cal-yh.cur { color: var(--pink); }
+.cal-yg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 8px; }
+@media (min-width: 700px) { .cal-yg { grid-template-columns: repeat(4, 1fr); gap: 10px 14px; } }
+.ym { display: flex; flex-direction: column; justify-content: flex-start; align-self: start; padding: 8px 2px 6px; border-radius: 16px; min-width: 0; }
+.ym:active { background: var(--card); }
+.ym b { display: block; font-size: 15px; font-weight: 750; padding: 0 3px 5px; color: var(--text); }
+.ym.cur b { color: var(--pink); }
+.mg { display: grid; grid-template-columns: repeat(7, 1fr); grid-auto-rows: 16px; row-gap: 1px; }
+.mg i { position: relative; display: grid; place-items: center; font-style: normal; font-size: 9.5px; letter-spacing: -.04em; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text2); }
+.mg i.plan::before { content: ""; position: absolute; width: 14px; height: 14px; border-radius: 50%; border: 1px dashed var(--c); }
+.mg i.plan.soft::before { opacity: .5; }
+.mg i.done { color: var(--c); font-weight: 800; }
+.mg i.now { color: var(--ink); font-weight: 800; z-index: 0; }
+.mg i.now::before { content: ""; position: absolute; z-index: -1; width: 15px; height: 15px; border-radius: 50%; background: var(--grad); border: 0; }
+@media (max-width: 340px) { .cal-yg { grid-template-columns: repeat(2, 1fr); gap: 6px 14px; } .mg i { font-size: 10.5px; } }
+@media (min-width: 700px) { .mg { grid-auto-rows: 22px; } .mg i { font-size: 12.5px; } .mg i.plan::before { width: 20px; height: 20px; } .mg i.now::before { width: 21px; height: 21px; } .ym b { font-size: 17px; } }
 .cd { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 4px 0 5px; min-height: 58px; border-radius: 16px; }
 .cd .n { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; position: relative; }
-.cd.out .n { color: #67594C; }
 .cd.plan .n::before { content: ""; position: absolute; inset: 0; border-radius: 50%; border: 1.8px dashed var(--c, var(--pink)); }
 .cd.plan.soft .n::before { opacity: .5; }
 .cd.now .n { background: var(--grad); color: var(--ink); font-weight: 800; }
@@ -439,8 +478,8 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
 @media (max-width: 350px) {
   #app { padding-left: 14px; padding-right: 14px; }
   .pager { margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
+  .cal-head { margin-left: -14px; margin-right: -14px; padding-left: 14px; padding-right: 14px; }
   .top h1 { font-size: 30px; }
-  .cal-top h1, .cal-top h1 small { font-size: 22px; white-space: nowrap; }
   #tabs { width: calc(100% - 16px); grid-template-columns: 1fr 1fr 56px 1fr 1fr; padding: 0 2px; }
   .tab { font-size: 10px; letter-spacing: 0; }
   .tab-plus { width: 50px; height: 50px; }

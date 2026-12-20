@@ -4,7 +4,7 @@
 // поэтому здесь нет ни DOM, ни хранилища — только расчёты. Любая правка — с тестом в tests/core.js.
 //
 // Журнал (doc): { v, pet: {name, birth, note, u}, set: {tz, u},
-//   cats:   { id: {id, name, icon, color, what, dose, sch, rem, nx, o, u, d} },
+//   cats:   { id: {id, name, icon, color, mk, what, dose, sch, rem, nx, o, u, d} },  mk — значок в календаре
 //   recs:   { id: {id, cat, date, time, what, dose, note, slot, skip, u, d} },
 //   visits: { id: {id, date, time, clinic, reason, notes, rem, u, d} } }
 // Даты — строки «ГГГГ-ММ-ДД» по местному времени семьи, время — «ЧЧ:ММ». u — когда меняли (мс), d — удалено.
@@ -383,6 +383,7 @@ const Core = (() => {
     for (const [id, c] of Object.entries(doc.cats || {})) {
       if (!idOk(id) || !c || typeof c !== 'object') continue;
       const x = { id, name: str(c.name, 60), icon: str(c.icon, 24), color: str(c.color, 12), what: str(c.what, 120), dose: str(c.dose, 60), sch: cleanSch(c.sch), rem: cleanRem(c.rem), o: num(c.o), u: num(c.u) };
+      if (typeof c.mk === 'string' && /^[a-z]{2,12}$/.test(c.mk)) x.mk = c.mk; // значок в календаре (с 20.12.2026)
       if (c.nx && isDate(c.nx.date)) x.nx = { date: c.nx.date, for: isDate(c.nx.for) ? c.nx.for : '' };
       if (c.d) x.d = 1;
       out.cats[id] = x;

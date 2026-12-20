@@ -36,8 +36,9 @@ function refresh(remote) {
 }
 function go(tab) {
   TAB = tab; store.set('tab', tab);
-  render();
+  if (tab === 'cal') CAL.jump = true; // календарь открывается на нужном месяце, а не с начала листа
   window.scrollTo(0, 0);
+  render();
 }
 ACT.tab = (el) => {
   const id = el.dataset.id;
