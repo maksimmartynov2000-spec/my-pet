@@ -23,14 +23,22 @@ function weekHtml(d, today) {
   return h + '</div>';
 }
 const shownDay = () => (VIEW.tday && VIEW.tday !== todayStr() ? VIEW.tday : todayStr());
+const weekOf = (d) => Core.addDays(d, -Core.weekday(d));
+// что уезжает при переходе на день d: неделя — только если она другая
+const daySel = (d) => (weekOf(d) !== weekOf(shownDay()) ? '.week, #tswipe' : '#tswipe');
+const setDay = (d) => { VIEW.tday = d === todayStr() ? '' : d; };
 function showDay(d) {
   const cur = shownDay();
   if (d === cur) return;
-  slide(d > cur ? 1 : -1, () => { VIEW.tday = d === todayStr() ? '' : d; });
+  slide(d > cur ? 1 : -1, () => setDay(d), daySel(d));
 }
-ACT['week-day'] = (el) => showDay(el.dataset.d);
+ACT['week-day'] = (el) => { if (Date.now() - SWIPED < 400) return; showDay(el.dataset.d); };
 ACT['t-today'] = () => showDay(todayStr());
-SWIPES.today = { area: '#app', move: '#tswipe', top: true, go: (dir) => { const d = Core.addDays(shownDay(), dir); VIEW.tday = d === todayStr() ? '' : d; } };
+// по полосе недели — на неделю (тот же день недели), по остальному экрану — на день
+SWIPES.today = [
+  { area: '.week', drag: '.week, #tswipe', top: true, go: (dir) => setDay(Core.addDays(shownDay(), 7 * dir)) },
+  { area: '#app', drag: '#tswipe', move: (dir) => daySel(Core.addDays(shownDay(), dir)), top: true, go: (dir) => setDay(Core.addDays(shownDay(), dir)) },
+];
 
 // карточка дела с круглой кнопкой-галочкой
 function taskHtml(o) {
@@ -131,10 +139,10 @@ SCREENS.today = () => {
   h += weekHtml(d, today);
 
   if (!cats.length) {
-    return h + '<div class="empty"><div class="art">' + icon('paw') + '</div><h3>Начнём с первой категории</h3>'
+    return h + '<div class="swipe" id="tswipe"><div class="empty"><div class="art">' + icon('paw') + '</div><h3>Начнём с первой категории</h3>'
       + '<p>Что нужно делать для ' + (pet ? esc(pet) : 'питомца') + '? Выберите из готовых или придумайте свою — всё можно изменить.</p>'
       + '<div class="chips">' + presetChips(new Set()) + '</div>'
-      + '<button type="button" class="btn pri wide" data-a="cat-new">' + icon('plus', 'bold') + 'Своя категория</button></div>';
+      + '<button type="button" class="btn pri wide" data-a="cat-new">' + icon('plus', 'bold') + 'Своя категория</button></div></div>';
   }
   if (n) return h + '<div class="swipe" id="tswipe">' + otherDay(d, today) + '</div>';
 

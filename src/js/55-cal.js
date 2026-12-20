@@ -45,4 +45,4 @@ ACT['cal-day'] = (el) => {
 };
 ACT['cal-move'] = (el) => slide(+el.dataset.n);
 ACT['cal-today'] = () => { const now = todayStr().slice(0, 7); slide(VIEW.month < now ? 1 : -1, () => { VIEW.month = now; }); };
-SWIPES.cal = { area: '#cal', move: '#cal', go: (dir) => { VIEW.month = monthShift(VIEW.month, dir); } };
+SWIPES.cal = { area: '#cal', drag: '#cal', go: (dir) => { VIEW.month = monthShift(VIEW.month, dir); } };

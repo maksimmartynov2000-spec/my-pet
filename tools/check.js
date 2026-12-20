@@ -124,6 +124,8 @@ function demo() {
     await c.detach();
   }
   const h1 = (page) => text(page, '#app h1');
+  const weekY = async (page) => { const b = await page.locator('.week').boundingBox(); return Math.round(b.y + b.height / 2); };
+  const shownD = (page) => page.evaluate(() => shownDay());
   // маленькая картинка для проверки фото (PNG 2×3)
   const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAIAAAA2iEnWAAAAFklEQVR4nGP4z8DAwMDAxMDAwMDAAAANHQEDasKb6QAAAABJRU5ErkJggg==', 'base64');
   const closeAll = async (page) => { for (let i = 0; i < 4 && (await page.locator('.sheet-wrap.on').count()); i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(380); } };
@@ -229,6 +231,13 @@ function demo() {
     await tap(page, '[data-a="intro-go"]');
     ok(await has(page, '.empty', 'Начнём с первой категории') && await page.locator('#tabs').isVisible(), 'после знакомства — «Сегодня» с готовыми названиями');
     ok(await page.evaluate(() => DOC.pet.name === 'Барсик' && DOC.set.tz === 'Asia/Makassar'), 'кличка и часовой пояс записаны');
+    // пустой «Сегодня» тоже листается: по экрану — на день, по неделе — на неделю
+    await swipe(page, 330, 560, 60);
+    ok(await h1(page) === 'Завтра' && await has(page, '.empty', 'Начнём с первой категории'), 'пустой «Сегодня»: свайп по экрану — завтрашний день');
+    await swipe(page, 340, await weekY(page), 50);
+    ok(await shownD(page) === await page.evaluate(() => Core.addDays(todayStr(), 8)), 'пустой «Сегодня»: свайп по неделе — через неделю, тот же день недели');
+    await tap(page, '[data-a="t-today"]', 700);
+    ok(await h1(page) === 'Сегодня', 'после листания «Сегодня» возвращает');
 
     await tap(page, '.empty .chip:has-text("От глистов")');
     ok(await page.inputValue('.sheet-wrap.on [data-f="name"]') === 'От глистов' && await page.inputValue('.sheet-wrap.on [data-f="n"]') === '3', 'готовая категория открывается в редакторе с подставленным графиком');
@@ -279,6 +288,14 @@ function demo() {
     ok(await h1(page) === 'Вчера', 'свайп вправо — назад, вчерашний день');
     await swipe(page, 200, 520, 170);
     ok(await h1(page) === 'Вчера', 'короткое движение день не меняет');
+    // полоса недели: свайп — на неделю вперёд и назад, тот же день недели, касание дня после свайпа не срабатывает
+    const wd0 = await page.evaluate(() => [...document.querySelectorAll('.wd')].map((b) => b.dataset.d).join());
+    await swipe(page, 340, await weekY(page), 50);
+    ok(await shownD(page) === await page.evaluate(() => Core.addDays(todayStr(), 6)) && await page.evaluate((w) => [...document.querySelectorAll('.wd')].map((b) => b.dataset.d).join() !== w, wd0), 'свайп по неделе влево — следующая неделя');
+    await swipe(page, 50, await weekY(page), 340);
+    ok(await h1(page) === 'Вчера' && await page.evaluate((w) => [...document.querySelectorAll('.wd')].map((b) => b.dataset.d).join() === w, wd0), 'свайп по неделе вправо — обратно');
+    await swipe(page, 150, await weekY(page), 130);
+    ok(await h1(page) === 'Вчера', 'короткое движение по неделе ничего не меняет');
     // запись задним числом на прошлом дне
     const yest = await page.evaluate(() => Core.addDays(todayStr(), -1));
     await tap(page, '#tswipe [data-a="add"]'); await tap(page, '.gcat:has-text("От глистов")');

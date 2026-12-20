@@ -39,47 +39,66 @@ function go(tab) {
 }
 ACT.tab = (el) => {
   const id = el.dataset.id;
-  if (id === 'today' && TAB === 'today' && VIEW.tday && VIEW.tday !== todayStr()) { slide(VIEW.tday < todayStr() ? 1 : -1, () => { VIEW.tday = ''; }); return; }
+  if (id === 'today' && TAB === 'today' && VIEW.tday && VIEW.tday !== todayStr()) { ACT['t-today'](); return; }
   if (id === 'today') VIEW.tday = '';
   if (id === TAB) { window.scrollTo({ top: 0, behavior: REDUCED() ? 'auto' : 'smooth' }); return; }
   if (id === 'cal') VIEW.month = (VIEW.tday || todayStr()).slice(0, 7);
   go(id);
 };
 
-// ---------- листание пальцем: дни в «Сегодня», месяцы в «Календаре» ----------
-// SWIPES[вкладка] = {area: где можно начать, move: что едет за пальцем, go(dir): перейти (+1 — дальше, −1 — назад)}.
+// ---------- листание пальцем: дни и недели в «Сегодня», месяцы в «Календаре» ----------
+// SWIPES[вкладка] = [зона, …] — первая, в которую попал палец:
+//   {area: где можно начать, drag: что едет за пальцем, move(dir): что уезжает при смене (по умолчанию drag),
+//    go(dir): перейти (+1 — дальше, −1 — назад), top: после смены — наверх}.
+// Последняя зона — главная: её берут кнопки (стрелки, «Сегодня»).
 // Экран перерисовывается целиком, поэтому новый кусок въезжает уже новым элементом.
 const SWIPES = {};
-let SLIDING = false;
-function slide(dir, go, fromX) {
-  const conf = SWIPES[TAB], el = conf && $(conf.move);
+let SLIDING = false, SWIPED = 0;
+const zonesOf = (tab) => [].concat(SWIPES[tab] || []);
+const moveSel = (z, dir) => (typeof z.move === 'function' ? z.move(dir) : z.move) || z.drag;
+const dragX = (el) => { const m = /translateX\((-?[\d.]+)px\)/.exec(el.style.transform || ''); return m ? +m[1] : 0; };
+function slide(dir, go, sel) {
+  const zs = zonesOf(TAB), z = zs[zs.length - 1];
+  if (!z) { if (go) go(dir); render(); return; }
+  const want = sel || moveSel(z, dir), els = [...document.querySelectorAll(want)];
+  const apply = () => { if (go) go(dir); else z.go(dir); render(); if (window.scrollY > 0 && z.top) window.scrollTo(0, 0); };
   const done = () => { SLIDING = false; };
-  if (!el || REDUCED() || !el.animate) { if (go) go(dir); else conf.go(dir); render(); return; }
+  if (!els.length || REDUCED() || !els[0].animate) { els.forEach((el) => { el.style.transform = ''; el.style.opacity = ''; }); apply(); return; }
   SLIDING = true;
-  const w = el.offsetWidth || window.innerWidth, x0 = fromX || 0;
-  const out = el.animate([{ transform: 'translateX(' + x0 + 'px)', opacity: 1 - Math.min(Math.abs(x0) / w, 1) * 0.4 },
-    { transform: 'translateX(' + (-dir * w * 0.55) + 'px)', opacity: 0 }], { duration: 170, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
-  out.onfinish = () => {
-    if (go) go(dir); else conf.go(dir);
-    render();
-    if (window.scrollY > 0 && conf.top) window.scrollTo(0, 0);
-    const el2 = $(conf.move);
-    if (!el2) { done(); return; }
-    const a = el2.animate([{ transform: 'translateX(' + (dir * w * 0.4) + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2, .8, .25, 1)' });
-    a.onfinish = done; a.oncancel = done;
-  };
+  const w = els[0].offsetWidth || window.innerWidth;
+  let left = els.length;
+  els.forEach((el) => {
+    const x0 = dragX(el);
+    el.style.transform = ''; el.style.opacity = '';
+    const out = el.animate([{ transform: 'translateX(' + x0 + 'px)', opacity: 1 - Math.min(Math.abs(x0) / w, 1) * 0.4 },
+      { transform: 'translateX(' + (-dir * w * 0.55) + 'px)', opacity: 0 }], { duration: 170, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
+    out.onfinish = out.oncancel = () => {
+      if (--left) return;
+      apply();
+      const els2 = [...document.querySelectorAll(want)];
+      if (!els2.length) { done(); return; }
+      let n = els2.length;
+      els2.forEach((el2) => {
+        const a = el2.animate([{ transform: 'translateX(' + (dir * w * 0.4) + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2, .8, .25, 1)' });
+        a.onfinish = a.oncancel = () => { if (!--n) done(); };
+      });
+    };
+  });
 }
 (() => {
   let s = null;
   document.addEventListener('touchstart', (e) => {
     s = null;
-    const conf = SWIPES[TAB];
-    if (!conf || SLIDING || SHEETS.length || e.touches.length !== 1 || !e.target.closest || !e.target.closest(conf.area)) return;
+    if (SLIDING || SHEETS.length || e.touches.length !== 1 || !e.target.closest) return;
+    const z = zonesOf(TAB).find((x) => e.target.closest(x.area));
+    if (!z) return;
+    const els = [...document.querySelectorAll(z.drag)];
+    if (!els.length) return;
     const t = e.touches[0];
-    s = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, mode: 0, el: $(conf.move) };
+    s = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, mode: 0, z, els };
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
-    if (!s || !s.el) return;
+    if (!s) return;
     const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
     if (!s.mode) {
       if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) s.mode = 1;
@@ -88,17 +107,23 @@ function slide(dir, go, fromX) {
     }
     e.preventDefault();
     s.dx = dx;
-    const w = s.el.offsetWidth || window.innerWidth;
-    s.el.style.transform = 'translateX(' + dx + 'px)';
-    s.el.style.opacity = String(1 - Math.min(Math.abs(dx) / w, 1) * 0.4);
+    const w = s.els[0].offsetWidth || window.innerWidth;
+    s.els.forEach((el) => { el.style.transform = 'translateX(' + dx + 'px)'; el.style.opacity = String(1 - Math.min(Math.abs(dx) / w, 1) * 0.4); });
   }, { passive: false });
   const end = (e) => {
     if (!s || s.mode !== 1) { s = null; return; }
-    const { el, dx } = s, fast = Math.abs(dx) > 30 && Date.now() - s.t < 260, w = el.offsetWidth || window.innerWidth;
+    const { els, dx, z } = s, fast = Math.abs(dx) > 30 && Date.now() - s.t < 260, w = window.innerWidth;
     s = null;
-    if (e.type === 'touchend' && (Math.abs(dx) > w * 0.22 || fast)) { el.style.transform = ''; el.style.opacity = ''; slide(dx < 0 ? 1 : -1, null, dx); return; }
-    if (el.animate && !REDUCED()) el.animate([{ transform: 'translateX(' + dx + 'px)', opacity: el.style.opacity }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2, .8, .25, 1)' });
-    el.style.transform = ''; el.style.opacity = '';
+    SWIPED = Date.now();
+    if (e.type === 'touchend' && (Math.abs(dx) > w * 0.22 || fast)) {
+      const dir = dx < 0 ? 1 : -1;
+      slide(dir, () => z.go(dir), moveSel(z, dir));
+      return;
+    }
+    els.forEach((el) => {
+      if (el.animate && !REDUCED()) el.animate([{ transform: 'translateX(' + dx + 'px)', opacity: el.style.opacity }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2, .8, .25, 1)' });
+      el.style.transform = ''; el.style.opacity = '';
+    });
   };
   document.addEventListener('touchend', end);
   document.addEventListener('touchcancel', end);
