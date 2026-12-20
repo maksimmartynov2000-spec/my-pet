@@ -169,6 +169,28 @@ T2.recs.r0009 = { id: 'r0009', cat: 'cat01', date: '2026-12-01', note: 'б', u: 
 eq(C.merge(T1, T2).recs.r0009.note, C.merge(T2, T1).recs.r0009.note, 'одинаковое время правки — выбор одинаковый на обоих телефонах');
 eq(C.canon({ b: 1, a: [2, { d: 1, c: undefined }] }), '{"a":[2,{"d":1}],"b":1}', 'запись с ключами по алфавиту');
 
+sec('Обмен изменениями');
+{
+  const D = C.merge(C.empty(), A);
+  const S = C.since(D, 5);
+  eq([!!S.pet, !!S.set, Object.keys(S.recs), Object.keys(S.cats)], [true, false, [], []], 'с метки 5 — только кличка (у записей правка не позже 5)');
+  eq(Object.keys(C.since(D, 0).recs).sort(), ['r0001', 'r0002'], 'с нуля — всё');
+  const X = C.merge(C.empty(), A), ch = C.apply(X, C.merge(C.empty(), B));
+  eq(C.canon(X), C.canon(AB), 'вложить изменения — то же, что объединить копии');
+  eq(ch.sort(), ['cats/cat01', 'pet', 'recs/r0001', 'recs/r0003'], 'возвращает, что изменилось');
+  eq(C.apply(X, C.merge(C.empty(), B)), [], 'второй раз ничего не меняется');
+  eq(C.apply(X, C.merge(C.empty(), A)), [], 'старые правки не побеждают новые');
+  const Y = C.merge(C.empty(), T1);
+  C.apply(Y, { recs: { r0009: T2.recs.r0009 } });
+  eq(Y.recs.r0009.note, C.merge(T1, T2).recs.r0009.note, 'одинаковое время правки — выбор как при объединении');
+  const P = C.pick(AB, ['pet', 'recs/r0003', 'recs/нет', 'zzz/1']);
+  eq([P.pet.name, Object.keys(P.recs), P.set], ['Барсик Второй', ['r0003'], undefined], 'кусок журнала по ключам');
+  eq(C.keysOf(AB).length, 2 + 1 + 3, 'все ключи журнала');
+  const cp = C.cleanPart({ recs: { 'плохо!': {}, r0004: { cat: 'cat01', date: '2026-12-04', u: 7 } } });
+  eq([cp.pet, Object.keys(cp.recs), C.partSize(cp)], [undefined, ['r0004'], 1], 'присланный кусок проверяется, кличку без спроса не трогает');
+  eq(C.partSize(C.cleanPart('мусор')), 0, 'мусор вместо куска — пусто');
+}
+
 sec('Проверка присланного журнала');
 const dirty = { pet: { name: 'x'.repeat(100), birth: '2026-13-01', u: -5 }, set: { tz: 'Mars/Olympus' },
   cats: { 'bad id!': { name: 'a' }, cat01: { name: 'Глисты', icon: 'worm', color: 'pink', sch: { t: 'every', n: 3, unit: 'm', start: '2026-12-01', from: 'zzz' }, rem: { on: 1, days: [3, 3, 0, 'x', 99], time: '25:00' }, nx: { date: '2027-01-01', for: 'x' }, extra: 'лишнее' }, cat02: { name: 'Курс', sch: { t: 'course', start: '2026-12-01', days: 5, times: ['09:00', '09:00', 'abc'] } }, cat03: { name: 'Ломаное', sch: { t: 'every', n: 0, unit: 'm', start: '2026-12-01' } }, cat04: { name: 'Юнит', sch: { t: 'every', n: 1, unit: ['d'], start: '2026-12-01' } } },

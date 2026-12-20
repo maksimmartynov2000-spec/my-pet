@@ -1,7 +1,7 @@
 // Проверка сервера без Cloudflare: хранилище и службы push подменяются. Запуск: node server/test.mjs
 import { webcrypto } from 'node:crypto';
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
-const { handle, tick, isCode, tagOf, WINDOW, clockEnsure, clockRing, STEP, nextAt } = await import('./app.js');
+const { handle, tick, isCode, tagOf, WINDOW, clockEnsure, clockRing, STEP, nextAt, serial, famName } = await import('./app.js');
 const { default: Core } = await import('./core.js');
 const { b64uEncode } = await import('./webpush.js');
 
@@ -83,6 +83,78 @@ await call(kv, T0, 'POST', '/v1/sync', { rev: '', doc: docC }, code);
 r = await call(kv, T0, 'POST', '/v1/sync', { rev: '', doc: docB }, code);
 j = await r.json();
 ok(j.doc && j.doc.recs.rec00001.d === 1, 'удалённая запись не воскресает от старой копии');
+
+console.log('Обмен изменениями (версия 2):');
+{
+  const kv5 = fakeKv();
+  const c5 = (await (await call(kv5, T0, 'POST', '/v1/new', {})).json()).code;
+  const sync = async (body) => { const r = await call(kv5, T0, 'POST', '/v1/sync', { v: 2, ...body }, c5); return { status: r.status, ...(await r.json()) }; };
+  let x = await sync({ since: 0 });
+  ok(x.seq === 0 && x.full && x.ch.pet.name === '', 'новый журнал: номер 0, присылается целиком (пустой)');
+  x = await sync({ since: 0, ch: docA });
+  ok(x.seq === 1 && x.full && x.ch.cats.cat01.name === 'От глистов', 'первый телефон отправил журнал — номер 1');
+  x = await sync({ since: 1 });
+  ok(x.seq === 1 && !x.ch, 'ничего нового — в ответе только номер');
+  x = await sync({ since: 0 });
+  ok(x.full && x.ch.pet.name === 'Барсик', 'второй телефон получает журнал целиком');
+  const recB = { id: 'rec00002', cat: 'cat01', date: '2026-12-19', time: '11:00', what: '', dose: '', note: 'с кормом', u: 50 };
+  x = await sync({ since: 1, ch: { recs: { rec00002: recB } } });
+  ok(x.seq === 2 && !x.full && Core.partSize(x.ch) === 1 && x.ch.recs.rec00002, 'второй телефон прислал одну запись — получил назад только её');
+  x = await sync({ since: 1 });
+  ok(Core.partSize(x.ch) === 1 && x.ch.recs.rec00002.note === 'с кормом' && x.seq === 2, 'первый телефон получает только новую запись');
+  x = await sync({ since: 1, ch: { recs: { rec00002: { ...recB, note: 'старая', u: 40 } } } });
+  ok(x.seq === 2 && x.ch.recs.rec00002.note === 'с кормом', 'старая правка не побеждает и номер не растёт');
+  x = await sync({ since: 2, ch: { pet: docA.pet } });
+  ok(x.seq === 2 && !x.ch, 'прислали то же самое — ничего не записывается');
+  x = await sync({ since: 99 });
+  ok(x.full && x.seq === 2, 'номер больше, чем на сервере, — журнал целиком');
+  x = await sync({ since: 2, ch: { recs: 'мусор', cats: { 'x y': {} }, pet: 'нет' } });
+  ok(x.status === 200 && x.seq === 2, 'мусор в изменениях журнал не портит');
+  // старый журнал (версия 1, без номеров) и старый телефон
+  const h5 = [...kv5.m.keys()].find((k) => k.startsWith('fam:'));
+  const old = JSON.parse(kv5.m.get(h5));
+  delete old.seq; delete old.sq; old.rev = 'abcdef';
+  kv5.m.set(h5, JSON.stringify(old));
+  x = await sync({ since: 2 });
+  ok(x.full && x.seq === 1 && x.ch.recs.rec00002, 'журнал версии 1 нумеруется заново и присылается целиком');
+  let r5 = await call(kv5, T0, 'POST', '/v1/sync', { rev: 'abcdef' }, c5);
+  ok((await r5.json()).same === true, 'телефон версии 1: ничего не менялось — «то же самое»');
+  const docOld = Core.clean(x.ch);
+  docOld.recs.rec00003 = { ...recB, id: 'rec00003', u: 60 };
+  r5 = await call(kv5, T0, 'POST', '/v1/sync', { rev: 'abcdef', doc: docOld }, c5);
+  const j5 = await r5.json();
+  ok(j5.same === true && j5.rev === 's2', 'телефон версии 1 отправил весь журнал — сервер понял, что нового');
+  x = await sync({ since: 1 });
+  ok(Core.partSize(x.ch) === 1 && x.ch.recs.rec00003, 'и телефон версии 2 получил только эту запись');
+  // большой журнал: обмен без изменений не разбирает весь журнал заново
+  const big = Core.clean(x.ch); const seqNow = x.seq;
+  for (let i = 0; i < 3000; i++) big.recs['r' + String(i).padStart(6, '0')] = { id: 'r' + String(i).padStart(6, '0'), cat: 'cat01', date: '2025-01-01', time: '10:00', what: 'Таблетка', dose: '1 шт.', note: '', u: 100 + i };
+  x = await sync({ since: seqNow, ch: big });
+  ok(x.status === 200 && Core.partSize(x.ch) === 3000, '3000 записей за раз принимаются');
+  const t0 = performance.now();
+  for (let i = 0; i < 20; i++) await sync({ since: x.seq, ch: { recs: { rec00002: { ...recB, note: 'n' + i, u: 1000 + i } } } });
+  const ms = (performance.now() - t0) / 20;
+  console.log('    (обмен одной правкой при 3000 записей: ' + ms.toFixed(1) + ' мс на этой машине вместе с проверкой ответа)');
+  ok(ms < 20, 'обмен одной правкой при большом журнале — быстрый');
+}
+{
+  // очередь семьи: два телефона одновременно — обе правки на месте
+  const slow = fakeKv(); const g = slow.get, p = slow.put;
+  slow.get = async (k) => { const v = await g(k); await new Promise((r) => setTimeout(r, 5)); return v; };
+  slow.put = async (k, v) => { await new Promise((r) => setTimeout(r, 5)); return p(k, v); };
+  const c6 = (await (await call(slow, T0, 'POST', '/v1/new', {})).json()).code;
+  const one = (id, u) => handle(new Request('https://x.test/v1/sync', { method: 'POST', headers: { authorization: 'Bearer ' + c6, origin: ORIGIN }, body: JSON.stringify({ v: 2, since: 0, ch: { recs: { [id]: { id, cat: 'cat01', date: '2026-12-19', u } } } }) }), slow, T0, fetchFn);
+  const run = serial();
+  await Promise.all([run(() => one('rec0000a', 1)), run(() => one('rec0000b', 2)), run(() => one('rec0000c', 3))]);
+  const fam6 = JSON.parse([...slow.m.entries()].find(([k]) => k.startsWith('fam:'))[1]);
+  eq(Object.keys(fam6.doc.recs).sort(), ['rec0000a', 'rec0000b', 'rec0000c'], 'одновременные правки по очереди — ни одна не потерялась');
+  eq(fam6.seq, 3, 'у каждой — свой номер');
+  let order = [];
+  await Promise.all([run(async () => { await new Promise((r) => setTimeout(r, 20)); order.push(1); throw new Error('x'); }).catch(() => {}), run(async () => { order.push(2); })]);
+  eq(order, [1, 2], 'очередь не ломается, если дело упало');
+  const nm = await famName(new Request('https://x.test/', { headers: { authorization: 'Bearer ' + c6 } }));
+  ok(/^[0-9a-f]{64}$/.test(nm) && !nm.includes(c6) && (await famName(new Request('https://x.test/'))) === null, 'имя очереди — хэш кода, без кода — нет очереди');
+}
 
 console.log('Подписки и напоминания:');
 r = await call(kv, T0, 'GET', '/v1/push/key');

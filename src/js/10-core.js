@@ -317,6 +317,43 @@ const Core = (() => {
     }
     return out;
   }
+  // ---------- обмен изменениями (версия 2): только то, что поменялось, а не весь журнал ----------
+  const PARTS = ['cats', 'recs', 'visits'];
+  // всё, что правили позже метки mark (метка — время правки, u)
+  function since(doc, mark) {
+    const out = { cats: {}, recs: {}, visits: {} };
+    if ((doc.pet.u || 0) > mark) out.pet = doc.pet;
+    if ((doc.set.u || 0) > mark) out.set = doc.set;
+    for (const k of PARTS) for (const [id, x] of Object.entries(doc[k])) if ((x.u || 0) > mark) out[k][id] = x;
+    return out;
+  }
+  // вложить кусок в журнал (меняет doc): побеждает более поздняя правка, как в merge. → ключи того, что изменилось
+  function apply(doc, part) {
+    const ch = [];
+    for (const k of ['pet', 'set']) if (part[k]) { const w = newer(doc[k], part[k]); if (w !== doc[k]) { doc[k] = w; ch.push(k); } }
+    for (const k of PARTS) for (const [id, x] of Object.entries(part[k] || {})) { const w = newer(doc[k][id], x); if (w !== doc[k][id]) { doc[k][id] = w; ch.push(k + '/' + id); } }
+    return ch;
+  }
+  // кусок журнала по ключам вида 'pet', 'recs/<id>'
+  function pick(doc, keys) {
+    const out = { cats: {}, recs: {}, visits: {} };
+    for (const key of keys) {
+      const i = key.indexOf('/');
+      if (i < 0) { if (key === 'pet' || key === 'set') out[key] = doc[key]; } else { const k = key.slice(0, i), id = key.slice(i + 1); if (PARTS.includes(k) && doc[k][id]) out[k][id] = doc[k][id]; }
+    }
+    return out;
+  }
+  const keysOf = (doc) => ['pet', 'set', ...PARTS.flatMap((k) => Object.keys(doc[k]).map((id) => k + '/' + id))];
+  // очистить пришедший кусок (как clean, но без кусков, которых не прислали)
+  function cleanPart(p) {
+    if (!p || typeof p !== 'object') return { cats: {}, recs: {}, visits: {} };
+    const c = clean(p), out = { cats: c.cats, recs: c.recs, visits: c.visits };
+    if (p.pet && typeof p.pet === 'object') out.pet = c.pet;
+    if (p.set && typeof p.set === 'object') out.set = c.set;
+    return out;
+  }
+  const partSize = (p) => (p.pet ? 1 : 0) + (p.set ? 1 : 0) + PARTS.reduce((n, k) => n + Object.keys(p[k] || {}).length, 0);
+
   // Привести пришедший журнал к правильному виду (сервер не доверяет тому, что прислали).
   const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
   const num = (v) => (typeof v === 'number' && isFinite(v) && v >= 0 ? Math.floor(v) : 0);
@@ -371,6 +408,6 @@ const Core = (() => {
     validTz, tzOffset, localToUtc, nowIn,
     MONTHS, MONTHS_GEN, WD_SHORT, WD_FULL, plural, dayMonth, dateText, dueText, spanText, everyText, schText, ageText,
     empty, alive, cats, index, step, nextDue, occurrences, courseEnd, inCourse, slotsOn, agenda, badge, marks,
-    notifs, REP_DAYS, canon, merge, clean,
+    notifs, REP_DAYS, canon, merge, clean, since, apply, pick, keysOf, cleanPart, partSize,
   };
 })();

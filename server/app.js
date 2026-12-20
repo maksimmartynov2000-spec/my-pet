@@ -2,8 +2,12 @@
 // Адрес: https://buskoved.maksimmartynov2000.workers.dev   Выкладка: см. README.md, раздел «Сервер».
 //
 // Что делает:
-//   • хранит общий журнал семьи, чтобы два телефона видели одно и то же (обмен целым журналом,
-//     копии объединяются по записям: побеждает более поздняя правка — Core.merge);
+//   • хранит общий журнал семьи, чтобы два телефона видели одно и то же. Копии объединяются по записям:
+//     побеждает более поздняя правка (Core.merge / Core.apply). С версии 2 телефоны шлют только изменения и получают
+//     только то, чего у них нет: у каждой записи на сервере — номер правки (sq), у журнала — последний номер (seq).
+//     Так обмен стоит одинаково мало и через много лет (на бесплатном тарифе у запроса 10 мс процессора);
+//   • запросы одной семьи выполняются по очереди в её Durable Object (класс Family в worker.js), чтобы два телефона,
+//     нажавшие одновременно, не перезаписали правки друг друга;
 //   • раз в 5 минут считает по журналу, какие напоминания пора прислать (Core.notifs — тот же код,
 //     что в приложении), и шлёт их на подписанные телефоны (Web Push).
 //
@@ -13,7 +17,7 @@
 //
 // Доступ к журналу — по коду семьи (12 знаков, создаётся здесь же, передаётся в заголовке Authorization).
 // В хранилище код не лежит — только его хэш. Что лежит в KV:
-//   fam:<хэш>   журнал и его отпечаток (rev)        subs:<хэш>  подписки телефонов (до 6)
+//   fam:<хэш>   журнал, номера правок (seq, sq)      subs:<хэш>  подписки телефонов (до 6)
 //   sent:<хэш>  какие напоминания уже отправлены     idx         семьи, у которых есть подписки
 //   vapid       ключи сервера для push (создаются сами)        jwt:<служба>  подпись для службы push
 //   new:<день>  сколько журналов создано за день (ограничение)
@@ -24,7 +28,8 @@ import { isSubscription, newVapidKeys, sendPush, vapidJwt } from './webpush.js';
 const ORIGINS = ['https://maksimmartynov2000-spec.github.io'];
 export const SUBJECT = 'https://buskoved.maksimmartynov2000.workers.dev';
 const MAX_DEVICES = 6;
-const MAX_BODY = 700_000;          // журнал за много лет — десятки килобайт; больше — это не наше приложение
+const MAX_BODY = 700_000;          // самый большой запрос: весь журнал при первом подключении
+const MAX_STORE = 1_500_000;       // журнал на сервере: около 10 000 записей — десятки лет
 const NEW_PER_DAY = 30;            // журналов в сутки на весь сервер
 export const WINDOW = 30 * 60_000; // напоминание шлём, если его время было не раньше получаса назад
 const SENT_KEEP = 3 * 864e5;
@@ -159,7 +164,7 @@ export async function handle(req, kv, now, fetchFn, kick) {
     if (n >= NEW_PER_DAY) return json(429, { error: 'limit' });
     await kv.put(key, String(n + 1), { expirationTtl: 2 * 86400 });
     const code = newCode();
-    await putJson(kv, 'fam:' + (await famKey(code)), { rev: '', doc: Core.empty(), at: now });
+    await putJson(kv, 'fam:' + (await famKey(code)), { rev: '', doc: Core.empty(), at: now, seq: 0, sq: {} });
     return json(200, { code });
   }
 
@@ -170,22 +175,39 @@ export async function handle(req, kv, now, fetchFn, kick) {
   if (!fam || !fam.doc) return json(404, { error: 'no such journal' });
 
   if (path === '/v1/sync') {
+    if (typeof fam.seq !== 'number' || !fam.sq || typeof fam.sq !== 'object') { // журнал версии 1 — пронумеровать
+      fam.seq = 1; fam.sq = {};
+      for (const k of Core.keysOf(fam.doc)) fam.sq[k] = 1;
+    }
+    // записать изменившееся (ключи ch) под новым номером
+    const save = async (ch) => {
+      fam.seq += 1;
+      for (const k of ch) fam.sq[k] = fam.seq;
+      fam.rev = 's' + fam.seq; fam.at = now;
+      const text = JSON.stringify(fam);
+      if (text.length > MAX_STORE) return false;
+      await kv.put('fam:' + h, text);
+      if (kick) kick();
+      return true;
+    };
+    if (body.v === 2) { // версия 2: {v, since, ch} → {seq, ch?, full?}
+      const ch = Core.apply(fam.doc, Core.cleanPart(body.ch));
+      if (ch.length && !(await save(ch))) return json(413, { error: 'too large' });
+      const since = Number.isInteger(body.since) && body.since >= 0 ? body.since : 0;
+      if (since === 0 || since > fam.seq) return json(200, { seq: fam.seq, full: true, ch: fam.doc });
+      const keys = Object.keys(fam.sq).filter((k) => fam.sq[k] > since);
+      return json(200, keys.length ? { seq: fam.seq, ch: Core.pick(fam.doc, keys) } : { seq: fam.seq });
+    }
+    // версия 1 (весь журнал целиком) — для телефонов, которые ещё не обновились
     if (body.doc === undefined || body.doc === null) {
       if (fam.rev && body.rev === fam.rev) return json(200, { rev: fam.rev, same: true });
       return json(200, { rev: fam.rev, doc: fam.doc });
     }
     const theirs = Core.clean(body.doc);
-    const merged = Core.merge(fam.doc, theirs);
-    const canon = Core.canon(merged);
-    let rev = fam.rev;
-    if (!rev || canon !== Core.canon(fam.doc)) {
-      if (canon.length > MAX_BODY) return json(413, { error: 'too large' });
-      rev = await revOf(canon);
-      await putJson(kv, 'fam:' + h, { rev, doc: merged, at: now });
-      if (kick) kick();
-    }
-    if (canon === Core.canon(Core.merge(Core.empty(), theirs))) return json(200, { rev, same: true });
-    return json(200, { rev, doc: merged });
+    const ch = Core.apply(fam.doc, theirs);
+    if ((ch.length || !fam.rev) && !(await save(ch))) return json(413, { error: 'too large' });
+    if (Core.canon(fam.doc) === Core.canon(Core.merge(Core.empty(), theirs))) return json(200, { rev: fam.rev, same: true });
+    return json(200, { rev: fam.rev, doc: fam.doc });
   }
 
   if (path === '/v1/push/sub' || path === '/v1/push/unsub' || path === '/v1/push/test') {
@@ -217,6 +239,18 @@ export async function handle(req, kv, now, fetchFn, kick) {
     return json(r.sent === 1 ? 200 : 502, { ok: r.sent === 1, ...r });
   }
   return json(404, { error: 'not found' });
+}
+
+// ---------- очередь семьи (Durable Object Family в worker.js) ----------
+// Имя Durable Object семьи — хэш кода (сам код туда не попадает); null — запрос не к журналу семьи.
+export async function famName(req) {
+  const m = /^Bearer\s+(\S+)$/.exec(req.headers.get('authorization') || '');
+  return m && isCode(m[1]) ? famKey(m[1]) : null;
+}
+// очередь: следующее дело начинается, когда закончилось предыдущее (даже если оно упало)
+export function serial() {
+  let q = Promise.resolve();
+  return (fn) => { const r = q.then(fn, fn); q = r.catch(() => {}); return r; };
 }
 
 // ---------- часы (будильник Durable Object; сам класс — в worker.js) ----------
