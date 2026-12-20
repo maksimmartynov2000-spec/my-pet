@@ -219,6 +219,11 @@ eq(C.canon(C.clean(doc)), C.canon(C.clean(JSON.parse(JSON.stringify(doc)))), 'н
   eq(ok1.mk + '|' + ok1.color, 'drop|apricot', 'значок в календаре и новый цвет сохраняются');
   eq(C.clean({ cats: { catMK1: Object.assign({}, c0, { mk: '<b>x</b>' }) } }).cats.catMK1.mk, undefined, 'мусор вместо значка отбрасывается');
   eq('mk' in C.clean({ cats: { catMK1: c0 } }).cats.catMK1, false, 'у старой категории без значка поле не появляется');
+  const ok2 = C.clean({ cats: { catMK1: Object.assign({}, c0, { mc: 'azure', color: '#3a7bd5' }) } }).cats.catMK1;
+  eq(ok2.mc + '|' + ok2.color, 'azure|#3a7bd5', 'цвет значка и свой цвет (#RRGGBB) сохраняются');
+  eq(C.clean({ cats: { catMK1: Object.assign({}, c0, { mc: '#3a7bd5' }) } }).cats.catMK1.mc, '#3a7bd5', 'свой цвет значка сохраняется');
+  eq(C.clean({ cats: { catMK1: Object.assign({}, c0, { mc: 'url(x)' }) } }).cats.catMK1.mc, undefined, 'мусор вместо цвета значка отбрасывается');
+  eq('mc' in C.clean({ cats: { catMK1: c0 } }).cats.catMK1, false, 'у старой категории цвета значка нет — как у категории');
 }
 
 console.log(fails ? `\nНе прошло: ${fails} из ${n}` : `\nВсё прошло (${n} проверок)`);

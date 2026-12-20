@@ -152,7 +152,7 @@ function sheetCatEdit(id, preset, restart) {
   const rem = (cat && cat.rem) || { on: true, days: p.remDays || [1, 0], time: '10:00', rep: true };
   const form = {
     id: cat ? cat.id : newId(), isNew: !cat,
-    name: cat ? cat.name : p.name || '', icon: cat ? cat.icon : p.icon || 'paw', color: cat ? cat.color : p.color || 'pink', mk: cat ? cat.mk || '' : '',
+    name: cat ? cat.name : p.name || '', icon: cat ? cat.icon : p.icon || 'paw', color: cat ? cat.color : p.color || 'pink', mk: cat ? cat.mk || '' : '', mc: cat ? cat.mc || '' : '', mcSame: !(cat && colorVal(cat.mc)),
     what: cat ? cat.what || '' : '', dose: cat ? cat.dose || '' : '',
     mode: cat ? s.t || 'none' : p.mode || 'every',
     n: String(s.t === 'every' ? s.n : p.n || 1), unit: s.t === 'every' ? s.unit : p.unit || 'm', from: s.t === 'every' ? s.from : 'done',
@@ -168,16 +168,18 @@ ACT['cat-new'] = (el) => sheetCatEdit(null, el.dataset.p !== undefined ? PRESETS
 ACT['cat-edit'] = (el) => sheetCatEdit(el.dataset.id);
 
 function catEditBody(f) {
-  const c = COLOR[f.color] || COLOR.pink, n = Math.max(1, parseInt(f.n, 10) || 1);
+  const c = colorVal(f.color) || COLOR.pink, mcol = f.mcSame ? c : colorVal(f.mc) || c, n = Math.max(1, parseInt(f.n, 10) || 1);
   const old = f.isNew ? null : DOC.cats[f.id];
   if (old && old.sch && old.sch.t === 'every' && !f.startTouched && f.mode === 'every') { // дату не трогали — показываем, какой она станет
     f.start = Core.nextDue({ sch: { t: 'every', n, unit: f.unit, from: f.from, start: old.sch.start }, nx: old.nx }, IDX.last[f.id]);
   }
   let h = '<div class="look"><button type="button" class="badge lg" style="--c:' + c + '" data-a="icon-toggle" aria-label="Выбрать значок">' + icon(f.icon) + '</button>'
     + '<input class="inp" type="text" data-f="name" value="' + esc(f.name) + '" placeholder="Название" maxlength="60" autocomplete="off" autocapitalize="sentences"></div>';
-  h += '<div class="fl">Цвет</div><div class="fgroup"><div class="colors">' + COLORS.map(([k, v, n]) => '<button type="button" class="color' + (k === f.color ? ' on' : '') + '" style="--c:' + v + '" data-a="set-color" data-v="' + k + '" aria-label="' + n + '"' + (k === f.color ? ' aria-pressed="true"' : '') + '></button>').join('') + '</div></div>';
+  h += '<div class="fl">Цвет</div><div class="fgroup">' + colorGrid('color', f.color) + '</div>';
   const mk = markOf({ mk: f.mk, icon: f.icon });
-  h += '<div class="fl">Значок в календаре</div><div class="fgroup"><div class="marks" style="--c:' + c + '">' + MARK_IDS.map((k) => '<button type="button" class="mkb' + (k === mk ? ' on' : '') + '" data-a="set-mark" data-v="' + k + '" aria-label="' + MARKS[k][0] + '"' + (k === mk ? ' aria-pressed="true"' : '') + '>' + markSvg(k) + '</button>').join('') + '</div></div>';
+  h += '<div class="fl">Значок в календаре</div><div class="fgroup"><div class="marks" style="--c:' + mcol + '">' + MARK_IDS.map((k) => '<button type="button" class="mkb' + (k === mk ? ' on' : '') + '" data-a="set-mark" data-v="' + k + '" aria-label="' + MARKS[k][0] + '"' + (k === mk ? ' aria-pressed="true"' : '') + '>' + markSvg(k) + '</button>').join('') + '</div></div>';
+  h += '<div class="fl">Цвет значка</div><div class="fgroup"><div class="frow"><label>Как у категории</label>' + fSwitch('mcSame', f.mcSame, 'data-re') + '</div>'
+    + (f.mcSame ? '' : colorGrid('mc', f.mc || f.color)) + '</div>';
   if (f.pick) {
     h += '<div class="icon-grid" style="--c:' + c + ';margin-bottom:16px">' + ICON_PICK.map((k) => '<button type="button" class="' + (k === f.icon ? 'on' : '') + '" data-a="set-icon" data-v="' + k + '" aria-label="Значок">' + icon(k) + '</button>').join('') + '</div>';
   } else {
@@ -217,7 +219,22 @@ function catEditBody(f) {
 }
 ACT['icon-toggle'] = () => { const f = topForm(); f.pick = !f.pick; sheetRender(); };
 ACT['set-icon'] = (el) => { const f = topForm(); f.icon = el.dataset.v; f.pick = false; sheetRender(); $('.sheet-b', SHEETS[SHEETS.length - 1].el).scrollTop = 0; };
-ACT['set-color'] = (el) => { topForm().color = el.dataset.v; sheetRender(); };
+// сетка цветов: готовые и последний — свой, из палитры телефона (родное поле лежит сверху невидимым)
+function colorGrid(field, val) {
+  const own = !COLOR[val] && colorVal(val), hex = own || '#FF9A52';
+  return '<div class="colors" data-cf="' + field + '">' + COLORS.map(([k, v, n]) => '<button type="button" class="color' + (k === val ? ' on' : '') + '" style="--c:' + v + '" data-a="set-color" data-f="' + field + '" data-v="' + k + '" aria-label="' + n + '"' + (k === val ? ' aria-pressed="true"' : '') + '></button>').join('')
+    + '<label class="color own' + (own ? ' on' : '') + '" style="--c:' + hex + '"><input type="color" data-f="' + field + '" value="' + hex.toLowerCase() + '" aria-label="Свой цвет"></label></div>';
+}
+ACT['set-color'] = (el) => { topForm()[el.dataset.f || 'color'] = el.dataset.v; sheetRender(); };
+// свой цвет: перерисовываем только то, что от него зависит, — иначе на iPhone закрылось бы окно выбора цвета
+function colorLive(t, f) {
+  const v = t.value, grid = t.closest('.colors'), lab = t.parentNode, sh = t.closest('.sheet-wrap');
+  if (!grid || !sh) return;
+  for (const b of grid.querySelectorAll('.color.on')) { b.classList.remove('on'); b.removeAttribute('aria-pressed'); }
+  lab.classList.add('on'); lab.style.setProperty('--c', v);
+  if (t.dataset.f === 'color') { const b = $('.look .badge', sh); if (b) b.style.setProperty('--c', v); }
+  if (t.dataset.f === 'mc' || f.mcSame) { const m = $('.marks', sh); if (m) m.style.setProperty('--c', v); }
+}
 ACT['set-mark'] = (el) => { topForm().mk = el.dataset.v; sheetRender(); };
 ACT['time-add'] = () => {
   const f = topForm(), last = f.times[f.times.length - 1] || '09:00';
@@ -246,8 +263,9 @@ ACT['cat-save'] = () => {
     sch = { t: 'course', start: f.cstart, days: d, times };
   }
   const cat = {
-    id: f.id, name, icon: f.icon, color: f.color, what: f.what.trim(), dose: f.dose.trim(), sch,
+    id: f.id, name, icon: f.icon, color: colorVal(f.color) ? f.color : 'pink', what: f.what.trim(), dose: f.dose.trim(), sch,
     mk: MARKS[f.mk] ? f.mk : markOf({ icon: f.icon }), // значок в календаре сохраняется: потом не зависит от большого значка
+    mc: f.mcSame ? '' : colorVal(f.mc) ? f.mc : f.color, // свой цвет значка; пусто — как у категории
     rem: { on: f.mode !== 'none' && f.remOn, days: f.remDays.length ? f.remDays : [0], time: Core.isTime(f.remTime) ? f.remTime : '10:00', rep: f.rep },
     o: old ? old.o : Core.cats(DOC).reduce((m, c) => Math.max(m, c.o || 0), 0) + 1,
   };

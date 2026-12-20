@@ -116,7 +116,7 @@ section { margin-bottom: 26px; }
 .dots { display: flex; gap: 2px; height: 10px; align-items: center; justify-content: center; }
 .dots i { display: block; width: 10px; height: 10px; color: var(--c, var(--pink)); }
 .mk { display: block; width: 100%; height: 100%; fill: currentColor; }
-.dots i.pl .mk { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
+.dots i.pl .mk { opacity: .42; } /* по графику — тот же значок, бледнее: контур мелких значков сливался */
 .wd.now .dots i { color: var(--ink); }
 
 /* ---------- главная карточка дня ---------- */
@@ -326,6 +326,10 @@ select { background: none; }
 .color { width: 30px; height: 30px; border-radius: 50%; background: var(--c); position: relative; flex: none; }
 .color::before { content: ""; position: absolute; inset: -8px; }
 .color.on::after { content: ""; position: absolute; inset: -5px; border-radius: 50%; border: 2.5px solid var(--c); }
+.color.own { display: block; overflow: visible; }
+.color.own:not(.on) { background: conic-gradient(from 90deg, #FF9A52, #FFD173, #A8BC8E, #52C2B4, #79B5F0, #9E7DE2, #E06A92, #FF9A52); }
+.color.own:not(.on)::after { content: ""; position: absolute; inset: 9px; border-radius: 50%; background: var(--card); }
+.color.own input { position: absolute; inset: -8px; width: calc(100% + 16px); height: calc(100% + 16px); opacity: 0; margin: 0; padding: 0; border: 0; cursor: pointer; z-index: 1; -webkit-appearance: none; appearance: none; }
 .icon-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(56px, 1fr)); gap: 10px; }
 .icon-grid button { aspect-ratio: 1; border-radius: 18px; display: grid; place-items: center; background: var(--card); color: var(--text2); }
 .icon-grid button .ic { width: 28px; height: 28px; }

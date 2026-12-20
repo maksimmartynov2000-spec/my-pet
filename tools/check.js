@@ -260,13 +260,22 @@ function demo() {
     await tap(page, '.empty .chip:has-text("От глистов")');
     ok(await page.inputValue('.sheet-wrap.on [data-f="name"]') === 'От глистов' && await page.inputValue('.sheet-wrap.on [data-f="n"]') === '3', 'готовая категория открывается в редакторе с подставленным графиком');
     await page.fill('.sheet-wrap.on [data-f="what"]', 'Таблетка');
-    ok(await page.locator('.sheet-wrap.on .colors .color').count() >= 20 && await page.locator('.sheet-wrap.on .mkb').count() >= 12, 'в редакторе — 20+ цветов и простые значки для календаря');
+    ok(await page.locator('.sheet-wrap.on .colors .color[data-v]').count() >= 40 && await page.locator('.sheet-wrap.on .colors .color.own input[type="color"]').count() === 1 && await page.locator('.sheet-wrap.on .mkb').count() >= 20, 'в редакторе — 40+ цветов, свой цвет и простые значки для календаря');
+    ok(await page.locator('.sheet-wrap.on [data-f="mcSame"]').isChecked() && await page.locator('.sheet-wrap.on .colors').count() === 1, 'цвет значка — как у категории, пока не выбран свой');
     await tap(page, '.sheet-wrap.on [data-a="set-color"][data-v="sage"]', 200);
     await tap(page, '.sheet-wrap.on [data-a="set-mark"][data-v="drop"]', 200);
     ok(await page.locator('.sheet-wrap.on .mkb.on[data-v="drop"]').count() === 1 && await page.locator('.sheet-wrap.on .color.on[data-v="sage"]').count() === 1, 'цвет и значок для календаря выбираются');
+    await tap(page, '.sheet-wrap.on .sw:has([data-f="mcSame"])', 300);
+    ok(await page.locator('.sheet-wrap.on .colors').count() === 2 && await page.locator('.sheet-wrap.on .colors[data-cf="mc"] .color.on[data-v="sage"]').count() === 1, 'выключили «Как у категории» — появились цвета значка, выбран цвет категории');
+    await tap(page, '.sheet-wrap.on [data-a="set-color"][data-f="mc"][data-v="azure"]', 200);
+    ok(await page.evaluate(() => getComputedStyle(document.querySelector('.sheet-wrap.on .marks')).getPropertyValue('--c').trim().toLowerCase() === '#79b5f0'), 'значки в редакторе окрасились выбранным цветом значка');
+    await page.locator('.sheet-wrap.on .colors[data-cf="color"] input[type="color"]').fill('#3a7bd5');
+    await page.waitForTimeout(200);
+    ok(await page.locator('.sheet-wrap.on .colors[data-cf="color"] .color.own.on').count() === 1 && await page.locator('.sheet-wrap.on .colors[data-cf="color"] .color.on[data-v]').count() === 0
+      && await page.evaluate(() => getComputedStyle(document.querySelector('.sheet-wrap.on .look .badge')).getPropertyValue('--c').trim().toLowerCase() === '#3a7bd5'), 'свой цвет категории выбирается из палитры, значок категории сразу перекрашен');
     await tap(page, '[data-a="cat-save"]');
     ok(await has(page, '.tasks .task', 'От глистов') && await has(page, '.hero', 'Осталось 1 дело'), 'новая категория со сроком сегодня — в «Нужно сделать»');
-    ok(await page.evaluate(() => { const c = Core.cats(DOC)[0]; return c.mk === 'drop' && c.color === 'sage' && document.querySelectorAll('.week .dots .mk').length >= 1; }), 'категория запомнила значок и цвет, значок виден под днём');
+    ok(await page.evaluate(() => { const c = Core.cats(DOC)[0], i = document.querySelector('.week .dots i'); return c.mk === 'drop' && c.color === '#3a7bd5' && c.mc === 'azure' && !!i && i.style.getPropertyValue('--c').toLowerCase() === '#79b5f0' && !!i.querySelector('.mk'); }), 'категория запомнила значок, свой цвет и цвет значка; значок под днём — цветом значка');
     await tap(page, '.tab-plus');
     ok(await has(page, '.sheet-wrap.on .chip', 'Прививка') && !(await has(page, '.sheet-wrap.on .chip', 'От глистов')), 'после первой категории готовые не пропали: в «+» — те, которых ещё нет');
     await closeAll(page);

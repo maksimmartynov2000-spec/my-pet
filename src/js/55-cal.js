@@ -38,7 +38,7 @@ function calPlan(d, m, today) {
   const plan = m ? m.plan.filter((x) => !x.missed) : [];
   if (!plan.length) return { cls: '', style: '' };
   const late = d === today && plan.some((x) => x.real && !x.course && Core.diff(Core.nextDue(x.cat, IDX.last[x.cat.id]), today) < 0);
-  return { cls: ' plan' + (plan.every((x) => !x.real) ? ' soft' : ''), style: ' style="--c:' + (late ? COLOR.coral : colorOf(plan[0].cat)) + '"' };
+  return { cls: ' plan' + (plan.every((x) => !x.real) ? ' soft' : ''), style: ' style="--c:' + (late ? COLOR.coral : markColor(plan[0].cat)) + '"' };
 }
 const lastOf = (ym) => Core.addDays(Core.addMonths(monthStart(ym), 1), -1);
 // месяцы с fromM по toM включительно, крупно
@@ -73,7 +73,7 @@ function calYears(fromM, toM) {
       for (let i = 0; i < lead; i++) h += '<i></i>';
       for (let i = 0; i < len; i++) {
         const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today);
-        h += '<i class="' + ('md' + (d === today ? ' now' : '') + p.cls + (m && m.done.length ? ' done' : '')) + '"' + (p.style || (m && m.done.length ? ' style="--c:' + colorOf(m.done[0].cat) + '"' : '')) + '>' + (i + 1) + '</i>';
+        h += '<i class="' + ('md' + (d === today ? ' now' : '') + p.cls + (m && m.done.length ? ' done' : '')) + '"' + (p.style || (m && m.done.length ? ' style="--c:' + markColor(m.done[0].cat) + '"' : '')) + '>' + (i + 1) + '</i>';
       }
       for (let i = lead + len; i < 42; i++) h += '<i></i>'; // всегда 6 недель: месяцы одной высоты
       h += '</span></button>';
