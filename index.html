@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-20·0f27261d">
-<meta name="app-version" content="4">
+<meta name="app-build" content="2026-12-20·2345949c">
+<meta name="app-version" content="5">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#16120F">
@@ -103,7 +103,7 @@ h1, h2, h3, p { margin: 0; }
 .top-pet.ph { box-shadow: 0 0 0 2px var(--pink); }
 /* листание пальцем: по вертикали прокручивает браузер, по горизонтали — мы */
 .top, .week, #tswipe, .cal { touch-action: pan-y; }
-#tswipe, #cal { will-change: transform; }
+.week, #tswipe, #cal { will-change: transform; }
 
 section { margin-bottom: 26px; }
 .sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 4px 10px; }
@@ -1543,47 +1543,66 @@ function go(tab) {
 }
 ACT.tab = (el) => {
   const id = el.dataset.id;
-  if (id === 'today' && TAB === 'today' && VIEW.tday && VIEW.tday !== todayStr()) { slide(VIEW.tday < todayStr() ? 1 : -1, () => { VIEW.tday = ''; }); return; }
+  if (id === 'today' && TAB === 'today' && VIEW.tday && VIEW.tday !== todayStr()) { ACT['t-today'](); return; }
   if (id === 'today') VIEW.tday = '';
   if (id === TAB) { window.scrollTo({ top: 0, behavior: REDUCED() ? 'auto' : 'smooth' }); return; }
   if (id === 'cal') VIEW.month = (VIEW.tday || todayStr()).slice(0, 7);
   go(id);
 };
 
-// ---------- листание пальцем: дни в «Сегодня», месяцы в «Календаре» ----------
-// SWIPES[вкладка] = {area: где можно начать, move: что едет за пальцем, go(dir): перейти (+1 — дальше, −1 — назад)}.
+// ---------- листание пальцем: дни и недели в «Сегодня», месяцы в «Календаре» ----------
+// SWIPES[вкладка] = [зона, …] — первая, в которую попал палец:
+//   {area: где можно начать, drag: что едет за пальцем, move(dir): что уезжает при смене (по умолчанию drag),
+//    go(dir): перейти (+1 — дальше, −1 — назад), top: после смены — наверх}.
+// Последняя зона — главная: её берут кнопки (стрелки, «Сегодня»).
 // Экран перерисовывается целиком, поэтому новый кусок въезжает уже новым элементом.
 const SWIPES = {};
-let SLIDING = false;
-function slide(dir, go, fromX) {
-  const conf = SWIPES[TAB], el = conf && $(conf.move);
+let SLIDING = false, SWIPED = 0;
+const zonesOf = (tab) => [].concat(SWIPES[tab] || []);
+const moveSel = (z, dir) => (typeof z.move === 'function' ? z.move(dir) : z.move) || z.drag;
+const dragX = (el) => { const m = /translateX\((-?[\d.]+)px\)/.exec(el.style.transform || ''); return m ? +m[1] : 0; };
+function slide(dir, go, sel) {
+  const zs = zonesOf(TAB), z = zs[zs.length - 1];
+  if (!z) { if (go) go(dir); render(); return; }
+  const want = sel || moveSel(z, dir), els = [...document.querySelectorAll(want)];
+  const apply = () => { if (go) go(dir); else z.go(dir); render(); if (window.scrollY > 0 && z.top) window.scrollTo(0, 0); };
   const done = () => { SLIDING = false; };
-  if (!el || REDUCED() || !el.animate) { if (go) go(dir); else conf.go(dir); render(); return; }
+  if (!els.length || REDUCED() || !els[0].animate) { els.forEach((el) => { el.style.transform = ''; el.style.opacity = ''; }); apply(); return; }
   SLIDING = true;
-  const w = el.offsetWidth || window.innerWidth, x0 = fromX || 0;
-  const out = el.animate([{ transform: 'translateX(' + x0 + 'px)', opacity: 1 - Math.min(Math.abs(x0) / w, 1) * 0.4 },
-    { transform: 'translateX(' + (-dir * w * 0.55) + 'px)', opacity: 0 }], { duration: 170, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
-  out.onfinish = () => {
-    if (go) go(dir); else conf.go(dir);
-    render();
-    if (window.scrollY > 0 && conf.top) window.scrollTo(0, 0);
-    const el2 = $(conf.move);
-    if (!el2) { done(); return; }
-    const a = el2.animate([{ transform: 'translateX(' + (dir * w * 0.4) + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2, .8, .25, 1)' });
-    a.onfinish = done; a.oncancel = done;
-  };
+  const w = els[0].offsetWidth || window.innerWidth;
+  let left = els.length;
+  els.forEach((el) => {
+    const x0 = dragX(el);
+    el.style.transform = ''; el.style.opacity = '';
+    const out = el.animate([{ transform: 'translateX(' + x0 + 'px)', opacity: 1 - Math.min(Math.abs(x0) / w, 1) * 0.4 },
+      { transform: 'translateX(' + (-dir * w * 0.55) + 'px)', opacity: 0 }], { duration: 170, easing: 'cubic-bezier(.4, 0, 1, 1)', fill: 'forwards' });
+    out.onfinish = out.oncancel = () => {
+      if (--left) return;
+      apply();
+      const els2 = [...document.querySelectorAll(want)];
+      if (!els2.length) { done(); return; }
+      let n = els2.length;
+      els2.forEach((el2) => {
+        const a = el2.animate([{ transform: 'translateX(' + (dir * w * 0.4) + 'px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 300, easing: 'cubic-bezier(.2, .8, .25, 1)' });
+        a.onfinish = a.oncancel = () => { if (!--n) done(); };
+      });
+    };
+  });
 }
 (() => {
   let s = null;
   document.addEventListener('touchstart', (e) => {
     s = null;
-    const conf = SWIPES[TAB];
-    if (!conf || SLIDING || SHEETS.length || e.touches.length !== 1 || !e.target.closest || !e.target.closest(conf.area)) return;
+    if (SLIDING || SHEETS.length || e.touches.length !== 1 || !e.target.closest) return;
+    const z = zonesOf(TAB).find((x) => e.target.closest(x.area));
+    if (!z) return;
+    const els = [...document.querySelectorAll(z.drag)];
+    if (!els.length) return;
     const t = e.touches[0];
-    s = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, mode: 0, el: $(conf.move) };
+    s = { x: t.clientX, y: t.clientY, t: Date.now(), dx: 0, mode: 0, z, els };
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
-    if (!s || !s.el) return;
+    if (!s) return;
     const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
     if (!s.mode) {
       if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) s.mode = 1;
@@ -1592,17 +1611,23 @@ function slide(dir, go, fromX) {
     }
     e.preventDefault();
     s.dx = dx;
-    const w = s.el.offsetWidth || window.innerWidth;
-    s.el.style.transform = 'translateX(' + dx + 'px)';
-    s.el.style.opacity = String(1 - Math.min(Math.abs(dx) / w, 1) * 0.4);
+    const w = s.els[0].offsetWidth || window.innerWidth;
+    s.els.forEach((el) => { el.style.transform = 'translateX(' + dx + 'px)'; el.style.opacity = String(1 - Math.min(Math.abs(dx) / w, 1) * 0.4); });
   }, { passive: false });
   const end = (e) => {
     if (!s || s.mode !== 1) { s = null; return; }
-    const { el, dx } = s, fast = Math.abs(dx) > 30 && Date.now() - s.t < 260, w = el.offsetWidth || window.innerWidth;
+    const { els, dx, z } = s, fast = Math.abs(dx) > 30 && Date.now() - s.t < 260, w = window.innerWidth;
     s = null;
-    if (e.type === 'touchend' && (Math.abs(dx) > w * 0.22 || fast)) { el.style.transform = ''; el.style.opacity = ''; slide(dx < 0 ? 1 : -1, null, dx); return; }
-    if (el.animate && !REDUCED()) el.animate([{ transform: 'translateX(' + dx + 'px)', opacity: el.style.opacity }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2, .8, .25, 1)' });
-    el.style.transform = ''; el.style.opacity = '';
+    SWIPED = Date.now();
+    if (e.type === 'touchend' && (Math.abs(dx) > w * 0.22 || fast)) {
+      const dir = dx < 0 ? 1 : -1;
+      slide(dir, () => z.go(dir), moveSel(z, dir));
+      return;
+    }
+    els.forEach((el) => {
+      if (el.animate && !REDUCED()) el.animate([{ transform: 'translateX(' + dx + 'px)', opacity: el.style.opacity }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'cubic-bezier(.2, .8, .25, 1)' });
+      el.style.transform = ''; el.style.opacity = '';
+    });
   };
   document.addEventListener('touchend', end);
   document.addEventListener('touchcancel', end);
@@ -1798,14 +1823,22 @@ function weekHtml(d, today) {
   return h + '</div>';
 }
 const shownDay = () => (VIEW.tday && VIEW.tday !== todayStr() ? VIEW.tday : todayStr());
+const weekOf = (d) => Core.addDays(d, -Core.weekday(d));
+// что уезжает при переходе на день d: неделя — только если она другая
+const daySel = (d) => (weekOf(d) !== weekOf(shownDay()) ? '.week, #tswipe' : '#tswipe');
+const setDay = (d) => { VIEW.tday = d === todayStr() ? '' : d; };
 function showDay(d) {
   const cur = shownDay();
   if (d === cur) return;
-  slide(d > cur ? 1 : -1, () => { VIEW.tday = d === todayStr() ? '' : d; });
+  slide(d > cur ? 1 : -1, () => setDay(d), daySel(d));
 }
-ACT['week-day'] = (el) => showDay(el.dataset.d);
+ACT['week-day'] = (el) => { if (Date.now() - SWIPED < 400) return; showDay(el.dataset.d); };
 ACT['t-today'] = () => showDay(todayStr());
-SWIPES.today = { area: '#app', move: '#tswipe', top: true, go: (dir) => { const d = Core.addDays(shownDay(), dir); VIEW.tday = d === todayStr() ? '' : d; } };
+// по полосе недели — на неделю (тот же день недели), по остальному экрану — на день
+SWIPES.today = [
+  { area: '.week', drag: '.week, #tswipe', top: true, go: (dir) => setDay(Core.addDays(shownDay(), 7 * dir)) },
+  { area: '#app', drag: '#tswipe', move: (dir) => daySel(Core.addDays(shownDay(), dir)), top: true, go: (dir) => setDay(Core.addDays(shownDay(), dir)) },
+];
 
 // карточка дела с круглой кнопкой-галочкой
 function taskHtml(o) {
@@ -1906,10 +1939,10 @@ SCREENS.today = () => {
   h += weekHtml(d, today);
 
   if (!cats.length) {
-    return h + '<div class="empty"><div class="art">' + icon('paw') + '</div><h3>Начнём с первой категории</h3>'
+    return h + '<div class="swipe" id="tswipe"><div class="empty"><div class="art">' + icon('paw') + '</div><h3>Начнём с первой категории</h3>'
       + '<p>Что нужно делать для ' + (pet ? esc(pet) : 'питомца') + '? Выберите из готовых или придумайте свою — всё можно изменить.</p>'
       + '<div class="chips">' + presetChips(new Set()) + '</div>'
-      + '<button type="button" class="btn pri wide" data-a="cat-new">' + icon('plus', 'bold') + 'Своя категория</button></div>';
+      + '<button type="button" class="btn pri wide" data-a="cat-new">' + icon('plus', 'bold') + 'Своя категория</button></div></div>';
   }
   if (n) return h + '<div class="swipe" id="tswipe">' + otherDay(d, today) + '</div>';
 
@@ -2027,7 +2060,7 @@ ACT['cal-day'] = (el) => {
 };
 ACT['cal-move'] = (el) => slide(+el.dataset.n);
 ACT['cal-today'] = () => { const now = todayStr().slice(0, 7); slide(VIEW.month < now ? 1 : -1, () => { VIEW.month = now; }); };
-SWIPES.cal = { area: '#cal', move: '#cal', go: (dir) => { VIEW.month = monthShift(VIEW.month, dir); } };
+SWIPES.cal = { area: '#cal', drag: '#cal', go: (dir) => { VIEW.month = monthShift(VIEW.month, dir); } };
 
 /* ===== js/60-history.js ===== */
 // Экран «История»: всё сделанное списком по месяцам, с отбором по категории.

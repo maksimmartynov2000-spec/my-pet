@@ -78,7 +78,7 @@ h1, h2, h3, p { margin: 0; }
 .top-pet.ph { box-shadow: 0 0 0 2px var(--pink); }
 /* листание пальцем: по вертикали прокручивает браузер, по горизонтали — мы */
 .top, .week, #tswipe, .cal { touch-action: pan-y; }
-#tswipe, #cal { will-change: transform; }
+.week, #tswipe, #cal { will-change: transform; }
 
 section { margin-bottom: 26px; }
 .sec-h { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 4px 10px; }
