@@ -297,12 +297,11 @@ function ask(o) {
 let toastTm = 0;
 function toast(text, o) {
   const el = $('#toast');
-  el.innerHTML = '<span>' + esc(text) + '</span>' + (o && o.undo ? '<button type="button" data-a="undo">Отменить</button>' : '');
+  el.innerHTML = '<span>' + esc(text) + '</span>';
   el.classList.add('on');
   clearTimeout(toastTm);
-  toastTm = setTimeout(() => el.classList.remove('on'), o && o.undo ? 6000 : (o && o.ms) || 3200);
+  toastTm = setTimeout(() => el.classList.remove('on'), (o && o.ms) || 3200);
 }
-ACT.undo = () => { $('#toast').classList.remove('on'); undoLast(); };
 
 // ---------- нажатия и поля ----------
 document.addEventListener('click', (e) => {
