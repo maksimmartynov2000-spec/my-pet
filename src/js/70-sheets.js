@@ -156,7 +156,7 @@ function sheetCatEdit(id, preset, restart) {
   const rem = (cat && cat.rem) || { on: true, days: p.remDays || [1, 0], time: '10:00', rep: true };
   const form = {
     id: cat ? cat.id : newId(), isNew: !cat,
-    name: cat ? cat.name : p.name || '', icon: cat ? cat.icon : p.icon || 'paw', color: cat ? cat.color : p.color || 'pink', mk: cat ? cat.mk || '' : '', mc: cat ? cat.mc || '' : '', mcSame: !(cat && colorVal(cat.mc)),
+    name: cat ? cat.name : p.name || '', icon: cat ? cat.icon : p.icon || 'paw', color: cat ? cat.color : p.color || 'pink', mk: cat ? cat.mk || '' : p.mk || '', mc: cat ? cat.mc || '' : '', mcSame: !(cat && colorVal(cat.mc)),
     what: cat ? cat.what || '' : '', dose: cat ? cat.dose || '' : '',
     mode: cat ? s.t || 'none' : p.mode || 'every',
     n: String(s.t === 'every' ? s.n : p.n || 1), unit: s.t === 'every' ? s.unit : p.unit || 'm', from: s.t === 'every' ? s.from : 'done',
@@ -181,7 +181,7 @@ function catEditBody(f) {
     + '<input class="inp" type="text" data-f="name" value="' + esc(f.name) + '" placeholder="Название" maxlength="60" autocomplete="off" autocapitalize="sentences"></div>';
   h += '<div class="fl">Цвет</div><div class="fgroup">' + colorGrid('color', f.color) + '</div>';
   const mk = markOf({ mk: f.mk, icon: f.icon });
-  h += '<div class="fl">Значок в календаре</div><div class="fgroup"><div class="marks" style="--c:' + mcol + '">' + MARK_IDS.map((k) => '<button type="button" class="mkb' + (k === mk ? ' on' : '') + '" data-a="set-mark" data-v="' + k + '" aria-label="' + MARKS[k][0] + '"' + (k === mk ? ' aria-pressed="true"' : '') + '>' + markSvg(k) + '</button>').join('') + '</div></div>';
+  h += '<div class="fl">Значок в календаре</div><div class="fgroup"><div class="marks" style="--c:' + mcol + '">' + (MARK_PICK.includes(mk) ? MARK_PICK : MARK_PICK.concat(mk)).map((k) => '<button type="button" class="mkb' + (k === mk ? ' on' : '') + '" data-a="set-mark" data-v="' + k + '" aria-label="' + MARKS[k][0] + '"' + (k === mk ? ' aria-pressed="true"' : '') + '>' + markSvg(k) + '</button>').join('') + '</div></div>';
   h += '<div class="fl">Цвет значка</div><div class="fgroup"><div class="frow"><label>Как у категории</label>' + fSwitch('mcSame', f.mcSame, 'data-re') + '</div>'
     + (f.mcSame ? '' : colorGrid('mc', f.mc || f.color)) + '</div>';
   if (f.pick) {
@@ -222,7 +222,7 @@ function catEditBody(f) {
   return h;
 }
 ACT['icon-toggle'] = () => { const f = topForm(); f.pick = !f.pick; sheetRender(); };
-ACT['set-icon'] = (el) => { const f = topForm(); f.icon = el.dataset.v; f.pick = false; sheetRender(); $('.sheet-b', SHEETS[SHEETS.length - 1].el).scrollTop = 0; };
+ACT['set-icon'] = (el) => { const f = topForm(); if (!f.mk || f.mk === MARK_BY_ICON[f.icon]) f.mk = ''; /* значок календаря шёл за большим — пусть идёт и дальше */ f.icon = el.dataset.v; f.pick = false; sheetRender(); $('.sheet-b', SHEETS[SHEETS.length - 1].el).scrollTop = 0; };
 // сетка цветов: готовые и последний — свой, из палитры телефона (родное поле лежит сверху невидимым)
 function colorGrid(field, val) {
   const own = !COLOR[val] && colorVal(val), hex = own || '#FF9A52';

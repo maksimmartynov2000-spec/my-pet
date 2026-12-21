@@ -261,6 +261,8 @@ function demo() {
     ok(await page.inputValue('.sheet-wrap.on [data-f="name"]') === 'От глистов' && await page.inputValue('.sheet-wrap.on [data-f="n"]') === '3', 'готовая категория открывается в редакторе с подставленным графиком');
     await page.fill('.sheet-wrap.on [data-f="what"]', 'Таблетка');
     ok(await page.locator('.sheet-wrap.on .colors .color[data-v]').count() >= 40 && await page.locator('.sheet-wrap.on .colors .color.own input[type="color"]').count() === 1 && await page.locator('.sheet-wrap.on .mkb').count() >= 20, 'в редакторе — 40+ цветов, свой цвет и простые значки для календаря');
+    ok(await page.locator('.sheet-wrap.on .mkb').count() === 35 && await page.locator('.sheet-wrap.on .mkb[data-v="flea"]').count() === 1 && await page.locator('.sheet-wrap.on .mkb[data-v="diamond"]').count() === 0, 'в выборе 35 значков календаря: блоха есть, ромба нет');
+    ok(await page.evaluate(() => markOf({ icon: 'flea' }) === 'flea' && markOf({ icon: 'tick', mk: 'diamond' }) === 'diamond' && PRESETS.find((p) => p.name === 'От блох и клещей').mk === 'flea'), 'большой значок подставляет маленький, старый значок категории сохраняется, у «От блох» — блоха');
     ok(await page.locator('.sheet-wrap.on [data-f="mcSame"]').isChecked() && await page.locator('.sheet-wrap.on .colors').count() === 1, 'цвет значка — как у категории, пока не выбран свой');
     await tap(page, '.sheet-wrap.on [data-a="set-color"][data-v="sage"]', 200);
     await tap(page, '.sheet-wrap.on [data-a="set-mark"][data-v="drop"]', 200);

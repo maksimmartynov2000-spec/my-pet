@@ -128,7 +128,7 @@ function otherDay(d, today) {
 const PRESETS = [
   { name: 'Прививка', icon: 'syringe', color: 'blue', mode: 'every', n: 1, unit: 'y', remDays: [7, 1, 0] },
   { name: 'От глистов', icon: 'worm', color: 'peach', mode: 'every', n: 3, unit: 'm', remDays: [1, 0] },
-  { name: 'От блох и клещей', icon: 'tick', color: 'mint', mode: 'every', n: 1, unit: 'm', remDays: [1, 0] },
+  { name: 'От блох и клещей', icon: 'tick', mk: 'flea', color: 'mint', mode: 'every', n: 1, unit: 'm', remDays: [1, 0] },
   { name: 'Лекарство', icon: 'pill', color: 'pink', mode: 'course' },
   { name: 'Мытьё', icon: 'bath', color: 'blue', mode: 'none' },
   { name: 'Когти', icon: 'claw', color: 'lilac', mode: 'every', n: 3, unit: 'w', remDays: [0] },
