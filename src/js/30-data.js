@@ -24,26 +24,12 @@ function commit(silent) {
   setBadge();
 }
 
-// ---------- правки (каждая запоминает прежнее состояние — для «Отменить») ----------
-let undoBuf = null;
+// ---------- правки ----------
+// Всплывающей строки «Отменить» после правок нет (решение от 21.12.2026: мешала); удаления спрашивают заранее.
 function mutate(label, fn) {
-  const snap = [];
-  const touch = (key, id) => { snap.push([key, id, DOC[key][id] ? JSON.parse(JSON.stringify(DOC[key][id])) : null]); };
-  fn(touch);
-  undoBuf = { snap };
-  commit();
-  if (label) toast(label, { undo: true });
-}
-function undoLast() {
-  if (!undoBuf) return;
-  for (const [key, id, prev] of undoBuf.snap) {
-    if (prev) DOC[key][id] = Object.assign(prev, { u: stamp() });
-    else if (DOC[key][id]) DOC[key][id] = Object.assign(DOC[key][id], { d: 1, u: stamp() });
-  }
-  undoBuf = null;
+  fn(() => {});
   commit();
 }
-
 function putCat(cat, label) {
   mutate(label, (touch) => {
     touch('cats', cat.id);

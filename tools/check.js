@@ -285,13 +285,10 @@ function demo() {
     ok(await page.evaluate(() => { const c = Core.cats(DOC)[0]; return c.rem.on && c.rem.days.join() === '0,1' && c.sch.t === 'every' && c.sch.unit === 'm'; }), 'категория записана с расписанием и напоминанием');
 
     await tap(page, '.task .go', 700);
-    ok(await has(page, '#toast.on', 'Отмечено: От глистов') && await has(page, '.hero', 'Всё сделано'), 'галочка — «Отмечено», итог дня «Всё сделано»');
+    ok(!(await has(page, '#toast.on', 'Отмечено')) && await page.locator('#toast [data-a="undo"]').count() === 0 && await has(page, '.hero', 'Всё сделано'), 'галочка — без всплывающей строки «Отменить», итог дня «Всё сделано»');
     const due3 = await page.evaluate(() => Core.dateText(Core.addMonths(todayStr(), 3), todayStr()));
     ok(await has(page, 'section:has-text("Впереди") .row', due3), 'следующий срок — через 3 месяца (' + due3 + ')');
     ok(await has(page, 'section:has-text("Сделано сегодня") .row', 'От глистов'), 'отметка видна в «Сделано сегодня»');
-    await tap(page, '#toast [data-a="undo"]');
-    ok(await has(page, '.tasks .task', 'От глистов') && await page.evaluate(() => Core.alive(DOC.recs).length === 0), '«Отменить» возвращает дело обратно');
-    await tap(page, '.task .go', 700);
 
     // курс
     await tap(page, '.tab-plus'); await tap(page, '[data-a="add-cat"]');
@@ -400,9 +397,13 @@ function demo() {
     ok(await has(page, '.hday', '1 шт.'), 'запись правится');
     const nRec = await page.evaluate(() => Core.alive(DOC.recs).length);
     await tap(page, '.hday [data-a="rec"]'); await tap(page, '[data-a="rec-del"]');
-    ok(await page.evaluate(() => Core.alive(DOC.recs).length) === nRec - 1 && await has(page, '#toast.on', 'Запись удалена'), 'запись удаляется');
-    await tap(page, '#toast [data-a="undo"]');
-    ok(await page.evaluate(() => Core.alive(DOC.recs).length) === nRec, 'удаление записи отменяется');
+    ok(await has(page, '.sheet-wrap.on:last-child', 'Удалить запись?'), 'перед удалением записи — вопрос');
+    await tap(page, '[data-a="ask-no"]', 400);
+    ok(await page.evaluate(() => Core.alive(DOC.recs).length) === nRec && await page.locator('.sheet-wrap.on').count() === 1, '«Отмена» — запись на месте, окно записи открыто');
+    const delId = await page.evaluate(() => topForm().id);
+    await tap(page, '[data-a="rec-del"]'); await tap(page, '[data-a="ask-yes"]', 500);
+    ok(await page.evaluate(() => Core.alive(DOC.recs).length) === nRec - 1 && await page.locator('.sheet-wrap.on').count() === 0 && !(await has(page, '#toast.on', 'Запись удалена')), 'запись удаляется, без всплывающей строки');
+    await page.evaluate((id) => { const r = Object.assign({}, DOC.recs[id]); delete r.d; putRec(r); }, delId); // вернуть для следующих проверок
     // запись в будущем не принимается
     await tap(page, '.hday [data-a="rec"]');
     await page.fill('.sheet-wrap.on [data-f="date"]', await page.evaluate(() => Core.addDays(todayStr(), 2)));
@@ -420,7 +421,7 @@ function demo() {
     ok(await has(page, '.sheet-wrap.on', 'Следующий раз'), 'окно категории показывает следующий срок');
     await tap(page, '.sheet-wrap.on [data-a="move"]'); await tap(page, '[data-a="move-q"][data-n="7"]');
     const moved = await page.evaluate(() => Core.nextDue(Core.cats(DOC)[0], IDX.last[Core.cats(DOC)[0].id]));
-    ok(moved === await page.evaluate(() => Core.addDays(todayStr(), 7)) && await has(page, '#toast.on', 'Перенесено'), 'перенос ставит срок через неделю');
+    ok(moved === await page.evaluate(() => Core.addDays(todayStr(), 7)) && !(await has(page, '#toast.on', 'Перенесено')), 'перенос ставит срок через неделю, без всплывающей строки');
     await tap(page, 'section:has-text("Впереди") .row:has-text("От глистов")');
     await tap(page, '.sheet-wrap.on [data-a="cat-edit"]');
     await page.fill('.sheet-wrap.on [data-f="name"]', 'Глистогонное');
@@ -430,7 +431,7 @@ function demo() {
     ok(await has(page, '.tasks .task', 'Глистогонное'), 'правка категории: новое название и срок «сегодня»');
     await tap(page, '.tasks .task:has-text("Глистогонное")'); await tap(page, '.sheet-wrap.on [data-a="skip"]', 500);
     ok(await page.evaluate(() => Core.alive(DOC.recs).some((r) => r.skip)) && !(await has(page, '.tasks .task', 'Глистогонное')), '«Пропустить» сдвигает срок и помечает пропуск');
-    await tap(page, '#toast [data-a="undo"]');
+    await page.evaluate(() => { for (const r of Core.alive(DOC.recs)) if (r.skip) delRec(r.id); }); // убрать пропуск для следующих проверок
 
     // удаление категории
     await tab(page, 'set');
@@ -438,8 +439,9 @@ function demo() {
     ok(await has(page, '.sheet-wrap.on:last-child', 'Удалить «Лекарство»?'), 'перед удалением категории — вопрос');
     await tap(page, '[data-a="ask-yes"]', 500);
     ok(await page.evaluate(() => Core.cats(DOC).length === 1) && await page.locator('.sheet-wrap.on').count() === 0, 'категория удалена');
-    await tap(page, '#toast [data-a="undo"]');
-    ok(await page.evaluate(() => Core.cats(DOC).length === 2), 'удаление категории отменяется');
+    ok(await page.locator('#toast [data-a="undo"]').count() === 0, 'после удаления — без «Отменить»');
+    await page.evaluate(() => { const c = Object.values(DOC.cats).find((x) => x.d); const x = Object.assign({}, c); delete x.d; putCat(x); }); // вернуть для следующих проверок
+    ok(await page.evaluate(() => Core.cats(DOC).length === 2), 'категория возвращена для следующих проверок');
 
     // питомец
     await tap(page, '.pet-card');

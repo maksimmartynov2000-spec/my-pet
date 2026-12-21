@@ -113,7 +113,11 @@ ACT['rec-save'] = () => {
   closeSheet(true);
   putRec(rec, isNew ? 'Отмечено: ' + name : null);
 };
-ACT['rec-del'] = () => { const f = topForm(); closeSheet(true); delRec(f.id); };
+ACT['rec-del'] = async () => {
+  const f = topForm();
+  if (!(await ask({ title: 'Удалить запись?', text: 'Она исчезнет из истории и календаря.', ok: 'Удалить', danger: true }))) return;
+  closeSheet(true); delRec(f.id);
+};
 
 // ---------- «Добавить»: свои категории и готовые, которых ещё нет ----------
 ACT.add = (el) => {
