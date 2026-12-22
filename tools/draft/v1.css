@@ -1,0 +1,5 @@
+/* 1. «Свет из окна»: пол из заставки в глубокой тени, наискосок — тёплый свет; карточки — тёплая кожа */
+#backdrop { background: #17100A var(--t-wood) center top / cover no-repeat; }
+.hero::before { content: ""; position: absolute; inset: 0; background: linear-gradient(114deg, transparent 30%, rgba(255, 180, 104, .20) 41% 50%, transparent 58% 62%, rgba(255, 180, 104, .15) 70% 78%, transparent 88%); }
+.task, .rows, .wd, .chip:not(.on):not(.add) { background: linear-gradient(180deg, rgba(62, 46, 33, .97), rgba(46, 34, 25, .97)); }
+.wd.now { background: var(--grad); } .wd.sel { background: var(--card2); }
