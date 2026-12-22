@@ -15,7 +15,7 @@ function layout() {
   S.wordW = Math.min(W * .885, 600 * (wide ? 1 : 1.12), H * .92); S.ws = S.wordW / 506; S.vs = S.ws * 1.15;
   S.wordY = Math.round(H * (wide ? .335 : .325)); S.wx = cx - S.wordW / 2;
   S.plaidY = H - 118 * U; S.plaidK = -.10; S.w = 9.4 * S.ws;
-  S.R0 = 69 * S.ws; S.R1 = 53 * S.ws; S.P = 1.16 * U;
+  S.R0 = 76 * S.ws; S.R1 = 60 * S.ws; S.P = 1.16 * U;
   S.capY = S.wordY + Math.max(22, 30 * U);
   S.rest = [cx - 66 * U, H - 258 * U];
   return S;
@@ -30,7 +30,7 @@ const TB = 3.02, TC = 4.30, TREL = 6.62; // лапа накрыла клубок
 function motion(S) {
   const { U, cx, H, W, ws, vs, wordY, wx, rest } = S, dt = 1 / 60, N = Math.round(END / dt) + 1, T = [...Array(N)].map((_, i) => i * dt), R0 = S.R0, R1 = S.R1;
   const word = spline(WORD, 1 / ws).map(q => [wx + (q[0] - .10 * q[1] - 6) * ws, wordY + q[1] * vs]), b0 = word[0], e = word[word.length - 1];
-  const Y1 = wordY - 45 * vs, XL = -R0 - 14, XR = W + R0 + 14, Y2 = rest[1] - Math.min(190 * U, (rest[1] - wordY) * .52);
+  const Y1 = wordY - 52 * vs, XL = -R0 - 14, XR = W + R0 + 14, Y2 = rest[1] - Math.min(190 * U, (rest[1] - wordY) * .52);
   const lead = spline([[XL, b0[1] + 5 * U], [lerp(XL, b0[0], .5), b0[1] + 9 * U], [b0[0] - 9 * ws, b0[1] + 5 * ws], b0], 1).slice(0, -1);
   const out = spline([e, [lerp(e[0], XR, .4), e[1] + 7 * U], [XR, e[1] + 3 * U]], 1).slice(1);
   const nx = rest[0] - XR, ny = rest[1] - Y2, D2 = Math.hypot(nx, ny), dir = [nx / D2, ny / D2], sag = v => Math.sin(v * Math.PI) * 5 * U + Math.sin(v * 9) * 2.2 * U;
@@ -53,7 +53,7 @@ function motion(S) {
   for (let i = 0; i < n1; i++) { mx = Math.max(mx, path[i][0]); while (k < N - 1 && T[k] < Ta + D1 && x1(T[k]) < mx) k++; tm[i] = T[k]; }
   k = Math.floor(Tb / dt); for (let i = n1; i <= LT; i++) { const v = (path[i][0] - XR) * dir[0] + (path[i][1] - Y2) * dir[1]; while (k < N - 1 && T[k] < TC && p2(T[k]) * D2 < v) k++; tm[i] = T[k]; }
   k = 0; const R = T.map(t => { while (k < LT && tm[k] <= t) k++; return Math.sqrt(lerp(R0 * R0, R1 * R1, k / LT)); });
-  return { T, N, dt, path, when: i => tm[clamp(Math.round(i), 0, LT)], R, bx, by, kx, ky, slide, dir };
+  return { T, N, dt, path, n1, XL, XR, Y2, D2, R, bx, by, kx, ky, slide, dir };
 }
 function hinge(T, x, y, a, U, base) { // кисть на пружине: рука ушла — кисть догоняет
   const n = 4, h = 1 / 60 / n, w = 17, z = .62, N = T.length, out = []; let q = base(0), v = 0;
@@ -83,10 +83,10 @@ function pawMotion(S, m) { // тыльная сторона: выглянула,
 }
 function palmMotion(S, m) { // кошка перевернулась: лапка подушечками к нам лениво вытягивается и расслабляется
   const { U, cx, H } = S, { T } = m, X = o => cx + o * U, Y = o => H + o * U, res = {};
-  res.x = T.map(moves(X(150), [[7.35, 1.25, X(98)], [8.55, .75, X(104)], [9.25, 1.0, X(100)]])); res.y = T.map(moves(Y(100), [[7.30, 1.30, Y(-186)], [8.50, .75, Y(-226)], [9.20, 1.05, Y(-196)]]));
+  res.x = T.map(moves(X(150), [[7.05, 1.25, X(90)], [8.25, .75, X(94)], [8.95, 1.0, X(91)]])); res.y = T.map(moves(Y(100), [[7.00, 1.30, Y(-186)], [8.20, .75, Y(-226)], [8.90, 1.05, Y(-196)]]));
   res.a = res.x.map((v, i) => Math.atan2(v - (cx + 186 * U), H + 250 * U - res.y[i]));
-  res.h = hinge(T, res.x, res.y, res.a, U, moves(.22, [[7.6, .95, .05], [8.5, .7, -.06], [9.2, .9, .06]]));
-  res.sp = T.map(moves(0, [[8.45, .6, 1.35], [9.15, .9, .22]])); res.cu = T.map(moves(.45, [[8.0, .6, .30], [8.42, .6, -.28], [9.12, .9, .14]])); res.cl = T.map(moves(0, [[8.5, .4, .8], [9.1, .5, 0]]));
+  res.h = hinge(T, res.x, res.y, res.a, U, moves(.22, [[7.30, .95, .05], [8.20, .7, -.06], [8.90, .9, .06]]));
+  res.sp = T.map(moves(0, [[8.15, .6, 1.2], [8.85, .9, .22]])); res.cu = T.map(moves(.45, [[7.70, .6, .30], [8.12, .6, -.28], [8.82, .9, .14]])); res.cl = T.map(moves(0, [[8.20, .4, .8], [8.80, .5, 0]]));
   res.z = T.map(() => .28); res.toe = [0, 1, 2, 3].map(() => T.map(() => 0));
   return res;
 }

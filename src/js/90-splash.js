@@ -21,9 +21,10 @@ const Splash = (() => {
   }
   function tick() {
     if (done) return;
-    const t = Date.now() - t0;
+    if (scene && scene.failed) { finish(); return; } // не нарисовалась — сразу приложение
+    const all = Date.now() - t0, t = !scene ? all : scene.born ? performance.now() - scene.born : 0; // время — от начала движения
     if (ready && t >= HINT_MS && !can) { can = true; el.classList.add('can'); }
-    if ((ready && t >= MS) || t >= MAX_MS) { finish(); return; }
+    if ((ready && t >= MS) || all >= MAX_MS) { finish(); return; }
     setTimeout(tick, 100);
   }
   if (off) {

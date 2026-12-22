@@ -656,7 +656,8 @@ if (!PART && !process.argv.includes('quick')) {
   const LIGHT = { iphone15: 'morning', 'ipad-land': 'night' };
   for (const [name, w, h] of QUICK ? SIZES.slice(0, 1) : SIZES) {
     const { ctx, page } = await open({ w, h, splash: true, doc: demo(), dpr: name === 'iphone15' ? 2 : 1, query: '?light=' + (LIGHT[name] || 'day') });
-    const t0 = Date.now(), at = (t) => page.waitForTimeout(Math.max(0, t - (Date.now() - t0)));
+    await page.waitForFunction(() => window.SplashScene.born, null, { timeout: 8000, polling: 20 }); // отсчёт — от начала движения
+    const t0 = Date.now() - await page.evaluate(() => performance.now() - window.SplashScene.born), at = (t) => page.waitForTimeout(Math.max(0, t - (Date.now() - t0)));
     await at(1200); await shot(page, 'splash-' + name + '-roll');
     await at(4600); // лапка накрыла клубок
     let g = await geom(page);
@@ -676,7 +677,7 @@ if (!PART && !process.argv.includes('quick')) {
     if (name === 'iphone15' || name === 'ipad-land') {
       await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 5000 }).catch(() => {});
       const dt = Date.now() - t0;
-      ok(await page.locator('#splash').count() === 0 && dt > 9700 && dt < 11600, name + ': без касания заставка закрылась сама через 10 с (' + (dt / 1000).toFixed(1) + ')');
+      ok(await page.locator('#splash').count() === 0 && dt > 9700 && dt < 11000, name + ': без касания заставка закрылась сама через 10 с (' + (dt / 1000).toFixed(1) + ')');
       ok(await page.locator('#tabs').isVisible(), name + ': под заставкой — готовое приложение');
     } else {
       await page.mouse.click(w / 2, h / 2); await page.waitForTimeout(700);
@@ -684,38 +685,43 @@ if (!PART && !process.argv.includes('quick')) {
     }
     await ctx.close();
   }
-  { // движение по кадрам: клубок только замедляется, не дёргается, и всегда виден ровно один его рисунок
+  { // движение по кадрам: клубок только замедляется, крутится ровно на пройденный путь и ни в один миг не темнеет
     const P = await open({ splash: true, doc: demo(), query: '?light=day' });
-    await P.page.waitForFunction(() => window.SplashScene.info.full, null, { timeout: 8000 });
+    await P.page.waitForFunction(() => window.SplashScene.info && window.SplashScene.info.full, null, { timeout: 8000 });
     const m = await P.page.evaluate(() => {
       const A = window.SplashScene.live.filter((a) => a.effect.getTiming().iterations === 1); A.forEach((a) => a.pause());
-      const ball = document.querySelector('.sp-ball'), wins = [...document.querySelectorAll('.sp-ball .sp-win')], x = [], bad = [], paw = [];
+      const ball = document.querySelector('.sp-ball'), cv = ball.querySelector('canvas'), g = cv.getContext('2d'), S = cv.width, x = [], bad = [], still = [], paw = []; let prev = null;
       const at = (e) => { const b = new DOMMatrix(getComputedStyle(e).transform); return [b.e, b.f]; };
-      for (let i = 0; i < 600; i++) { A.forEach((a) => { a.currentTime = i * 1000 / 60; }); x.push(at(ball)); paw.push(at(document.querySelector('.sp-paw'))); if (wins.filter((w) => +getComputedStyle(w).opacity === 1).length !== 1) bad.push(i); }
+      for (let i = 0; i < 600; i++) { A.forEach((a) => { a.currentTime = i * 1000 / 60; }); x.push(at(ball)); paw.push(at(document.querySelector('.sp-paw'))); 
+        const on = ball.getBoundingClientRect().left; if (i % 4 || on < -20 || on > innerWidth + 20) { prev = null; continue; }
+        window.SplashScene.turn(i * 1000 / 60); const d = g.getImageData(S * 0.3 | 0, S * 0.3 | 0, S * 0.4 | 0, S * 0.4 | 0).data; let sum = 0, dark = 0, diff = 0;
+        for (let k = 0; k < d.length; k += 4) { const y = d[k] * 0.3 + d[k + 1] * 0.59 + d[k + 2] * 0.11; sum += y; if (y < 40 || d[k + 3] < 250) dark++; if (prev) diff += Math.abs(d[k] - prev[k]); }
+        const n = d.length / 4; if (sum / n < 95 || dark / n > 0.02) bad.push(i); if (prev && i < 250 && diff / n < 6) still.push(i); prev = d; }
       const v = (q) => q.slice(1).map((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1]) * 60);
-      return { x, bad, v: v(x), p: v(paw) };
+      return { x, bad, still, v: v(x), p: v(paw) };
     });
     const mean = (a, b) => m.v.slice(a, b).reduce((s, q) => s + q, 0) / (b - a);
     const first = [24, 48, 72, 96, 120].map((i) => mean(i, i + 20)), second = [188, 204, 220, 236].map((i) => mean(i, i + 12));
     ok(first.every((q, i) => !i || q < first[i - 1]) && second.every((q, i) => !i || q < second[i - 1]) && second[3] > 20, 'клубок катится и плавно замедляется (' + first.map(Math.round).join(', ') + ' · ' + second.map(Math.round).join(', ') + ' px/с)');
-    ok(!m.bad.length, 'клубок не мигает: всегда виден ровно один кадр' + (m.bad.length ? ' (сбой на кадрах ' + m.bad.slice(0, 5) + ')' : ''));
+    ok(!m.bad.length, 'клубок ни разу не темнеет и не пропадает' + (m.bad.length ? ' (сбой на кадрах ' + m.bad.slice(0, 5) + ')' : ''));
+    ok(!m.still.length, 'пока катится, крутится без остановок' + (m.still.length ? ' (стоит на кадрах ' + m.still.slice(0, 5) + ')' : ''));
     ok(Math.max(...m.p.slice(1).map((q, i) => Math.abs(q - m.p[i]))) < 260, 'лапка движется без рывков');
     ok(m.v.slice(480, 595).every((q) => q < 12), 'под конец клубок лежит спокойно');
     await P.ctx.close();
   }
   {
     const T = await open({ splash: true, doc: demo(), query: '?light=day' });
-    await T.page.waitForTimeout(1500); await T.page.setViewportSize({ width: 852, height: 393 }); await T.page.waitForTimeout(1500);
+    await T.page.waitForTimeout(1900); await T.page.setViewportSize({ width: 852, height: 393 }); await T.page.waitForTimeout(1500);
     const g = await geom(T.page);
-    ok(g.W === 852 && g.word.l >= 0 && g.word.r <= 852 && await T.page.evaluate(() => Math.abs(window.SplashScene.live[0].currentTime - performance.now()) < 2500), 'повернули телефон — сцена перерисована и продолжается с того же места');
-    await T.page.waitForTimeout(3500); await T.page.mouse.click(200, 200); await T.page.waitForTimeout(700);
+    ok(g.W === 852 && g.word.l >= 0 && g.word.r <= 852 && await T.page.evaluate(() => { const S = window.SplashScene, q = S.live.filter((a) => a.effect.getTiming().duration === 10000).map((a) => a.currentTime); return Math.max(...q) - Math.min(...q) < 1 && Math.abs(q[0] - (performance.now() - S.born)) < 120; }), 'повернули телефон — сцена перерисована и продолжается с того же места');
+    await T.page.waitForFunction(() => document.querySelector('#splash.can'), null, { timeout: 9000 }); await T.page.mouse.click(200, 200); await T.page.waitForTimeout(700);
     ok(await T.page.locator('#splash').count() === 0, 'и после поворота закрывается касанием');
     await T.ctx.close();
   }
   { // свет по времени суток
     const L = await open({ splash: true, reduced: true, doc: demo() });
     const want = await L.page.evaluate(() => { const h = new Date().getHours(); return h >= 5 && h < 11 ? 'morning' : h >= 11 && h < 18 ? 'day' : 'night'; });
-    await L.page.waitForTimeout(400);
+    await L.page.waitForFunction(() => window.SplashScene.info && window.SplashScene.info.full); await L.page.waitForTimeout(200);
     const g = await geom(L.page);
     ok(g.light === want, 'свет — по времени суток (' + g.light + ')');
     ok(await L.page.locator('#splash.still').count() === 1 && g.full && g.subOp === 1 && g.palm.t < g.H && g.palm.t > g.hint.b && await L.page.evaluate(() => !document.getAnimations().length), '«уменьшение движения»: сразу последний кадр');
@@ -726,6 +732,11 @@ if (!PART && !process.argv.includes('quick')) {
     await page.goto(URL0); await page.waitForTimeout(500);
     ok(await page.locator('#splash').count() === 0, 'сцена не нарисовалась — приложение открывается сразу, без заставки');
     await ctx.close();
+    const c2 = await browser.newContext({ viewport: { width: 393, height: 852 } }), p2 = await c2.newPage();
+    await p2.addInitScript((api) => { window.__api = api; window.__noSw = true; CanvasRenderingContext2D.prototype.quadraticCurveTo = () => { throw new Error('x'); }; }, API);
+    await p2.goto(URL0); await p2.waitForTimeout(2500);
+    ok(await p2.locator('#splash').count() === 0, 'сбой посреди рисования — тоже сразу приложение');
+    await c2.close();
     const V = await open({ splash: true, doc: demo(), query: '?v=2026-01-01·aaaaaaaa' });
     ok(await V.page.locator('#splash').count() === 0, 'после самообновления (?v=) заставки нет');
     await V.ctx.close();

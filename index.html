@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-22·7600cd46">
-<meta name="app-version" content="12">
+<meta name="app-build" content="2026-12-22·593a79ad">
+<meta name="app-version" content="13">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#16120F">
@@ -532,7 +532,7 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
 #splash .sp-bg,#splash .sp-full{width:100%;height:100%}
 .sp-cam{position:absolute;inset:0}
 .sp-lay{position:absolute;left:0;top:0;transform-origin:0 0}
-.sp-win{position:absolute;overflow:hidden}
+.sp-lane{overflow:hidden}
 .sp-cap{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;color:#FBF5EE;text-align:center}
 .sp-sub{font-weight:600;letter-spacing:.012em;white-space:nowrap;text-shadow:0 1px 2px rgba(20,8,2,.85),0 0 10px rgba(20,8,2,.55)}
 .sp-hint{font-weight:600;color:#FFE3BF;white-space:nowrap;text-shadow:0 1px 2px rgba(20,8,2,.85),0 0 10px rgba(20,8,2,.55)}
@@ -722,20 +722,22 @@ function paintPage(S, L, x, k) { // листок календаря, выгля�
 }
 
 /* ===== splash/40-yarn.js ===== */
-// Нитка и клубок. Нитка нарисована целиком заранее и разрезана на короткие кусочки: каждый открывается ровно тогда, когда над ним прошёл клубок.
+// Нитка: рисуется целиком на одном холсте, кусочек за кусочком — поэтому в петлях букв верхний виток лежит на нижнем.
 const NEU = [1.14, 1.06, .95], YARN = { hi: [255, 243, 224], mid: [250, 219, 180], lo: [176, 110, 70], deep: [84, 44, 26] };
 function yarnTone(L, k) { // k: −1 тень … 1 свет
   const c = k > 0 ? mix(YARN.mid, YARN.hi, k) : mix(YARN.mid, YARN.lo, -k), q = .62 + .34 * k;
   return [0, 1, 2].map(i => soft(c[i] * (lerp(L.fill[i], .40, .4) * .84 + lerp(L.key[i], NEU[i], .55) * q * 1.06)));
 }
-function threadChunks(L, path, w, n, K, r) { // path: [[x,y]…] с шагом 1 px (условно), n — точек в кусочке
-  const out = [], N = path.length, tan = i => { const a = path[Math.max(0, i - 2)], b = path[Math.min(N - 1, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
-  const pad = w * 1.7 + 3;
+function pathCanvas(path, pad, K, off = [0, 0]) { // холст по размеру линии, рисовать — в координатах экрана
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of path) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad); const [c, x] = canvas(Math.ceil(x1 + pad) - x0, Math.ceil(y1 + pad) - y0, K); x.translate(-x0, -y0);
+  c.style.transform = `translate(${x0 + off[0]}px,${y0 + off[1]}px)`; return [c, x];
+}
+function drawThread(L, path, w, n, K, r) { // path: [[x,y]…] с шагом 1 px (условно), n — точек в кусочке
+  const N = path.length, tan = i => { const a = path[Math.max(0, i - 2)], b = path[Math.min(N - 1, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const [c, x] = pathCanvas(path, w * 1.7 + 3, K); x.lineJoin = 'round';
   for (let s = 0; s < N - 1; s += n) {
-    const e = Math.min(N - 1, s + n); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (let i = s; i <= e; i++) { const p = path[i]; x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
-    x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad); x1 = Math.ceil(x1 + pad); y1 = Math.ceil(y1 + pad);
-    const [c, x] = canvas(x1 - x0, y1 - y0, K); x.translate(-x0, -y0); x.lineJoin = 'round';
+    const e = Math.min(N - 1, s + n);
     const line = (off, lw, col, cap) => { x.lineWidth = lw; x.strokeStyle = col; x.lineCap = cap || 'butt'; x.beginPath(); for (let i = s; i <= e; i++) { const p = path[i], t = tan(i); x.lineTo(p[0] - t[1] * off, p[1] + t[0] * off); } x.stroke(); };
     line(0, w * 1.36, 'rgba(46,20,10,.42)'); line(0, w, rgb(yarnTone(L, -.55)));
     for (let i = s; i <= e; i++) { // свет зависит от наклона нитки: светлая сторона — к источнику
@@ -750,12 +752,10 @@ function threadChunks(L, path, w, n, K, r) { // path: [[x,y]…] с шагом 1
     }
     x.lineCap = 'round'; x.lineWidth = .45;
     for (let k = 0; k < n * .5; k++) { const i = s + (r() * (e - s) | 0), p = path[i], t = tan(i), sg = r() > .5 ? 1 : -1, a = w * (.35 + r() * .2), b = w * (.6 + r() * .35), z = (r() - .3) * w; x.strokeStyle = rgb(yarnTone(L, .6), .34); x.beginPath(); x.moveTo(p[0] - t[1] * a * sg, p[1] + t[0] * a * sg); x.quadraticCurveTo(p[0] - t[1] * b * sg + t[0] * z * .3, p[1] + t[0] * b * sg + t[1] * z * .3, p[0] - t[1] * b * sg * .95 + t[0] * z, p[1] + t[0] * b * sg * .95 + t[1] * z); x.stroke(); }
-    c.style.transform = `translate(${x0}px,${y0}px)`;
-    out.push({ el: c, s, e });
   }
-  return out;
+  return c;
 }
-// Клубок: настоящие витки на шаре, поворачиваются по-честному вслед за качением
+// Поворот шара при качении и крошечный клубок на полосе загрузки (большой — в 45-ball)
 const M3 = (a, b) => [0, 1, 2].flatMap(i => [0, 1, 2].map(j => a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]));
 function rollM(dx, dy) { // поворот шара при смещении (dx,dy) в радиусах
   const an = Math.hypot(dx, dy); if (an < 1e-6) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -789,15 +789,10 @@ function drawBall(L, x, R, M, w, fine) { // центр 0,0
   x.restore();
 }
 
-function threadShade(L, path, w, n, K, off) { // тень нитки на полу, крупными кусками
-  const out = [], N = path.length, pad = w * 2 + 2;
-  for (let s = 0; s < N - 1; s += n) {
-    const P = path.slice(s, Math.min(N, s + n + 1)), xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.floor(Math.min(...xs) - pad), y0 = Math.floor(Math.min(...ys) - pad), x1 = Math.ceil(Math.max(...xs) + pad), y1 = Math.ceil(Math.max(...ys) + pad);
-    const [c, x] = canvas(x1 - x0, y1 - y0, K); x.translate(-x0, -y0); x.lineJoin = 'round'; x.lineCap = 'butt';
-    for (const [m, a] of [[2.5, .07], [2, .09], [1.6, .12], [1.2, .16], [.8, .2]]) { x.lineWidth = w * m; x.strokeStyle = `rgba(${L.shC},${a * L.shA * 1.9})`; x.beginPath(); P.forEach(p => x.lineTo(p[0], p[1])); x.stroke(); }
-    c.style.transform = `translate(${x0 + off[0]}px,${y0 + off[1]}px)`; out.push({ el: c, s, e: s + P.length - 1 });
-  }
-  return out;
+function threadShade(L, path, w, K, off) { // тень нитки на полу
+  const [c, x] = pathCanvas(path, w * 2 + 2, K, off); x.lineJoin = 'round'; x.lineCap = 'butt';
+  for (const [m, a] of [[2.5, .07], [2, .09], [1.6, .12], [1.2, .16], [.8, .2]]) { x.lineWidth = w * m; x.strokeStyle = `rgba(${L.shC},${a * L.shA * 1.9})`; x.beginPath(); path.forEach(p => x.lineTo(p[0], p[1])); x.stroke(); }
+  return c;
 }
 function softBlob(L, w, h, draw, blur, a) { // мягкая тень любой формы: силуэт в малом размере, трижды размытый
   const k = Math.min(1, 7 / blur), W = Math.ceil((w + blur * 4) * k), H = Math.ceil((h + blur * 4) * k), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true });
@@ -809,6 +804,71 @@ function softBlob(L, w, h, draw, blur, a) { // мягкая тень любой 
   }
   const r = rng(9); for (let i = 0; i < A.length; i++) { D[i * 4] = L.shC[0]; D[i * 4 + 1] = L.shC[1]; D[i * 4 + 2] = L.shC[2]; D[i * 4 + 3] = A[i] * a + (A[i] > 2 ? r() * 2 - .5 : 0); }
   x.putImageData(im, 0, 0); c.style.width = W / k + 'px'; c.style.height = H / k + 'px'; c.style.left = -blur * 2 + 'px'; c.style.top = -blur * 2 + 'px'; return c;
+}
+
+/* ===== splash/45-ball.js ===== */
+// Клубок — настоящий шар: намотка один раз раскладывается на его поверхность (рельеф и тени между витками),
+// а потом шар рисуется заново на каждом кадре экрана: любой поворот точный, свет стоит на месте, витки под ним едут.
+// Один небольшой холст, никаких заготовленных лент кадров — подменять и «терять» нечего.
+const BN = 512, PITCH = .172; // размер развёртки; шаг витков в радиусах
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+function windBall() { // восьмигранная развёртка: для каждой точки шара — нормаль витка (3 числа) и «глубина» (1 — вершина нитки, 0 — щель)
+  const r = rng(23), G = BN + 2, tex = new Float32Array(G * G * 4), bands = [];
+  for (let i = 0; i < 15; i++) { // последние слои — сверху; оси разведены по шару, чтобы пучки пересекались
+    const z = 1 - 2 * ((i * .618034 + .13) % 1), f = i * 2.39996 + r() * .5, q = Math.sqrt(1 - z * z), n = [q * Math.cos(f), q * Math.sin(f), z], u = norm(Math.abs(z) < .8 ? cross(n, [0, 0, 1]) : cross(n, [1, 0, 0]));
+    bands.push({ n, u, v: cross(n, u), h: i ? (3 + (r() * 3 | 0)) * PITCH / 2 + PITCH : 9, o: i ? (r() - .5) * .5 : 0, p: r() * TAU, b: .02 + r() * .03, t: (r() - .5) * .16, e: r() * 9 | 0 });
+  }
+  bands.reverse();
+  for (let j = 0, o = 0; j < G; j++) for (let i = 0; i < G; i++, o += 4) {
+    let a = (i - .5) / BN * 2 - 1, b = (j - .5) / BN * 2 - 1, s = 1; // край шириной в точку — продолжение соседней грани, чтобы не было шва
+    if (a > 1 || a < -1) { a = (a > 0 ? 2 : -2) - a; b = -b; } if (b > 1 || b < -1) { b = (b > 0 ? 2 : -2) - b; a = -a; }
+    let x = a, y = b, z = 1 - Math.abs(a) - Math.abs(b); if (z < 0) { x = (1 - Math.abs(b)) * (a < 0 ? -1 : 1); y = (1 - Math.abs(a)) * (b < 0 ? -1 : 1); } const l = Math.hypot(x, y, z); x /= l; y /= l; z /= l;
+    for (let k = 0; k < 15; k++) {
+      const B = bands[k], n = B.n, h0 = x * n[0] + y * n[1] + z * n[2], hh = h0 - B.o; if (hh > B.h + .3 || hh < -B.h - .3) continue; // этот пучок здесь не проходит
+      const cu = x * B.u[0] + y * B.u[1] + z * B.u[2], cv = x * B.v[0] + y * B.v[1] + z * B.v[2], ph = Math.atan2(cv, cu);
+      const h = Math.asin(clamp(h0, -1, 1)) - B.o + Math.sin(ph + B.p) * B.b + Math.sin(ph * 2 + B.p * 3) * B.b * .4, ah = Math.abs(h);
+      if (ah > B.h) { if (ah < B.h + .13) s *= lerp(.60, 1, ss(0, .15, ah - B.h)); continue; } // рядом с верхним пучком — его тень
+      const c = h / PITCH, id = Math.floor(c), t = (c - id) * 2 - 1, q = Math.sqrt(Math.max(0, 1 - h0 * h0)), ed = B.h - ah;
+      const al = ph * Math.max(.25, q) / PITCH, tw = al * 1.25 + t * .42 + NT[(id * 37 + B.e * 101) & 65535], w = (tw - Math.floor(tw)) * 2 - 1; // скрутка: пряди идут наискосок
+      const hx = n[0] - h0 * x, hy = n[1] - h0 * y, hz = n[2] - h0 * z, hl = Math.hypot(hx, hy, hz) || 1, ax = hx / hl, ay = hy / hl, az = hz / hl, dx = ay * z - az * y, dy = az * x - ax * z, dz = ax * y - ay * x; // поперёк и вдоль витка
+      const tn = t * .92, un = Math.sqrt(1 - tn * tn), wn = w * .34; let nx = x * un + ax * tn + dx * wn, ny = y * un + ay * tn + dy * wn, nz = z * un + az * tn + dz * wn; const nl = Math.hypot(nx, ny, nz);
+      tex[o] = nx / nl; tex[o + 1] = ny / nl; tex[o + 2] = nz / nl;
+      tex[o + 3] = s * (1 - .50 * Math.pow(Math.abs(t), 6)) * (1 - .22 * Math.pow(Math.abs(w), 6)) * (.93 + .12 * NT[(id * 53 + B.e * 17 + 900) & 65535]) * (k < 14 ? lerp(.8, 1, ss(0, .04, ed)) : 1);
+      break;
+    }
+  }
+  return tex;
+}
+let WOUND = null;
+function makeBall(L, R, K) { // → {el, draw(M)}: шар радиуса R, K — точек экрана на пиксель
+  const tex = WOUND || (WOUND = windBall()), G = BN + 2, pad = Math.ceil(R * .13) + 2, S = Math.ceil((R + pad) * 2 * K), C = S / 2, Q = R * K, c = document.createElement('canvas'); c.width = c.height = S;
+  const css = S / K; c.style.cssText = `position:absolute;width:${css}px;height:${css}px;left:${-css / 2}px;top:${-css / 2}px`;
+  const g = c.getContext('2d', { willReadFrequently: true }), im = g.createImageData(S, S), D = im.data;
+  const LUT = new Float32Array(257 * 3); for (let i = 0; i <= 256; i++) { const t = yarnTone(L, i / 128 - 1); for (let z = 0; z < 3; z++) LUT[i * 3 + z] = t[z]; }
+  const P = [], sh = L.shC, rd = norm([L.rimDir[0], L.rimDir[1], 0]);
+  for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) {
+    let x = (i + .5 - C) / Q, y = (j + .5 - C) / Q; const d = Math.hypot(x, y), a = clamp((1 - d) * Q + .5, 0, 1); if (!a) continue; if (d > .998) { x *= .998 / d; y *= .998 / d; }
+    const z = Math.sqrt(1 - x * x - y * y), nl = x * L.nd[0] + y * L.nd[1] + z * L.nd[2], lim = Math.pow(1 - z, 2.4);
+    P.push((j * S + i) * 4, x, y, z, a * 255, lerp(.58, 1, ss(-.45, .62, nl)) * (1 - .30 * lim), 34 * lim * Math.max(0, x * rd[0] + y * rd[1])); // общий объём и кромка света
+  }
+  const A = new Float32Array(P), hr = rng(41), hairs = [...Array(120)].map(() => { const z = hr() * 2 - 1, f = hr() * TAU, q = Math.sqrt(1 - z * z); return { p: [q * Math.cos(f), q * Math.sin(f), z], l: .025 + hr() * .06, b: (hr() - .5) * 2.6 }; });
+  const draw = M => {
+    const [m0, m1, m2, m3, m4, m5, m6, m7, m8] = M, l0 = m0 * L.nd[0] + m3 * L.nd[1] + m6 * L.nd[2], l1 = m1 * L.nd[0] + m4 * L.nd[1] + m7 * L.nd[2], l2 = m2 * L.nd[0] + m5 * L.nd[1] + m8 * L.nd[2], H = BN / 2; // свет — в осях шара
+    for (let e = 0; e < A.length; e += 7) {
+      const vx = A[e + 1], vy = A[e + 2], vz = A[e + 3]; let x = m0 * vx + m3 * vy + m6 * vz, y = m1 * vx + m4 * vy + m7 * vz; const z = m2 * vx + m5 * vy + m8 * vz, s = 1 / (Math.abs(x) + Math.abs(y) + Math.abs(z)); x *= s; y *= s;
+      if (z < 0) { const q = x; x = (1 - Math.abs(y)) * (q < 0 ? -1 : 1); y = (1 - Math.abs(q)) * (y < 0 ? -1 : 1); }
+      const fx = (x + 1) * H + .5, fy = (y + 1) * H + .5, ix = fx | 0, iy = fy | 0, u = fx - ix, v = fy - iy, o = (iy * G + ix) * 4, w0 = (1 - u) * (1 - v), w1 = u * (1 - v), w2 = (1 - u) * v, w3 = u * v, o1 = o + 4, o2 = o + G * 4, o3 = o2 + 4;
+      const nl = (tex[o] * w0 + tex[o1] * w1 + tex[o2] * w2 + tex[o3] * w3) * l0 + (tex[o + 1] * w0 + tex[o1 + 1] * w1 + tex[o2 + 1] * w2 + tex[o3 + 1] * w3) * l1 + (tex[o + 2] * w0 + tex[o1 + 2] * w1 + tex[o2 + 2] * w2 + tex[o3 + 2] * w3) * l2;
+      const ao = tex[o + 3] * w0 + tex[o1 + 3] * w1 + tex[o2 + 3] * w2 + tex[o3 + 3] * w3; let k = 52 + nl * 172; k = (k < 0 ? 0 : k > 256 ? 256 : k) | 0; k *= 3; const q = ao * A[e + 5], rm = A[e + 6] * ao, i = A[e];
+      D[i] = LUT[k] * (.14 + .86 * q) + rm * L.rim[0]; D[i + 1] = LUT[k + 1] * q * (.80 + .20 * q) + rm * L.rim[1]; D[i + 2] = LUT[k + 2] * q * (.62 + .38 * q) + rm * L.rim[2]; D[i + 3] = A[e + 4];
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S); g.putImageData(im, 0, 0); g.setTransform(Q, 0, 0, Q, C, C); g.lineCap = 'round'; g.lineWidth = .55 / R;
+    for (const h of hairs) { // ворсинки растут из шара и крутятся вместе с ним
+      const p = h.p, z = m6 * p[0] + m7 * p[1] + m8 * p[2]; if (z < -.2 || z > .5) continue; const x = m0 * p[0] + m1 * p[1] + m2 * p[2], y = m3 * p[0] + m4 * p[1] + m5 * p[2], n = Math.hypot(x, y), e = 1 + h.l, bx = -y * h.b * h.l, by = x * h.b * h.l;
+      g.strokeStyle = rgb(yarnTone(L, clamp((x * L.nd[0] + y * L.nd[1]) * .6 + .35, -.5, 1)), .38 * Math.min(1, (z + .2) * 6, (.5 - z) * 5)); g.beginPath(); g.moveTo(x * .98, y * .98); g.quadraticCurveTo(x * (1 + h.l * .6), y * (1 + h.l * .6), x * e + bx, y * e + by); g.stroke();
+    }
+  };
+  return { el: c, draw };
 }
 
 /* ===== splash/50-paw.js ===== */
@@ -950,7 +1010,7 @@ function layout() {
   S.wordW = Math.min(W * .885, 600 * (wide ? 1 : 1.12), H * .92); S.ws = S.wordW / 506; S.vs = S.ws * 1.15;
   S.wordY = Math.round(H * (wide ? .335 : .325)); S.wx = cx - S.wordW / 2;
   S.plaidY = H - 118 * U; S.plaidK = -.10; S.w = 9.4 * S.ws;
-  S.R0 = 69 * S.ws; S.R1 = 53 * S.ws; S.P = 1.16 * U;
+  S.R0 = 76 * S.ws; S.R1 = 60 * S.ws; S.P = 1.16 * U;
   S.capY = S.wordY + Math.max(22, 30 * U);
   S.rest = [cx - 66 * U, H - 258 * U];
   return S;
@@ -965,7 +1025,7 @@ const TB = 3.02, TC = 4.30, TREL = 6.62; // лапа накрыла клубок
 function motion(S) {
   const { U, cx, H, W, ws, vs, wordY, wx, rest } = S, dt = 1 / 60, N = Math.round(END / dt) + 1, T = [...Array(N)].map((_, i) => i * dt), R0 = S.R0, R1 = S.R1;
   const word = spline(WORD, 1 / ws).map(q => [wx + (q[0] - .10 * q[1] - 6) * ws, wordY + q[1] * vs]), b0 = word[0], e = word[word.length - 1];
-  const Y1 = wordY - 45 * vs, XL = -R0 - 14, XR = W + R0 + 14, Y2 = rest[1] - Math.min(190 * U, (rest[1] - wordY) * .52);
+  const Y1 = wordY - 52 * vs, XL = -R0 - 14, XR = W + R0 + 14, Y2 = rest[1] - Math.min(190 * U, (rest[1] - wordY) * .52);
   const lead = spline([[XL, b0[1] + 5 * U], [lerp(XL, b0[0], .5), b0[1] + 9 * U], [b0[0] - 9 * ws, b0[1] + 5 * ws], b0], 1).slice(0, -1);
   const out = spline([e, [lerp(e[0], XR, .4), e[1] + 7 * U], [XR, e[1] + 3 * U]], 1).slice(1);
   const nx = rest[0] - XR, ny = rest[1] - Y2, D2 = Math.hypot(nx, ny), dir = [nx / D2, ny / D2], sag = v => Math.sin(v * Math.PI) * 5 * U + Math.sin(v * 9) * 2.2 * U;
@@ -988,7 +1048,7 @@ function motion(S) {
   for (let i = 0; i < n1; i++) { mx = Math.max(mx, path[i][0]); while (k < N - 1 && T[k] < Ta + D1 && x1(T[k]) < mx) k++; tm[i] = T[k]; }
   k = Math.floor(Tb / dt); for (let i = n1; i <= LT; i++) { const v = (path[i][0] - XR) * dir[0] + (path[i][1] - Y2) * dir[1]; while (k < N - 1 && T[k] < TC && p2(T[k]) * D2 < v) k++; tm[i] = T[k]; }
   k = 0; const R = T.map(t => { while (k < LT && tm[k] <= t) k++; return Math.sqrt(lerp(R0 * R0, R1 * R1, k / LT)); });
-  return { T, N, dt, path, when: i => tm[clamp(Math.round(i), 0, LT)], R, bx, by, kx, ky, slide, dir };
+  return { T, N, dt, path, n1, XL, XR, Y2, D2, R, bx, by, kx, ky, slide, dir };
 }
 function hinge(T, x, y, a, U, base) { // кисть на пружине: рука ушла — кисть догоняет
   const n = 4, h = 1 / 60 / n, w = 17, z = .62, N = T.length, out = []; let q = base(0), v = 0;
@@ -1018,20 +1078,21 @@ function pawMotion(S, m) { // тыльная сторона: выглянула,
 }
 function palmMotion(S, m) { // кошка перевернулась: лапка подушечками к нам лениво вытягивается и расслабляется
   const { U, cx, H } = S, { T } = m, X = o => cx + o * U, Y = o => H + o * U, res = {};
-  res.x = T.map(moves(X(150), [[7.35, 1.25, X(98)], [8.55, .75, X(104)], [9.25, 1.0, X(100)]])); res.y = T.map(moves(Y(100), [[7.30, 1.30, Y(-186)], [8.50, .75, Y(-226)], [9.20, 1.05, Y(-196)]]));
+  res.x = T.map(moves(X(150), [[7.05, 1.25, X(90)], [8.25, .75, X(94)], [8.95, 1.0, X(91)]])); res.y = T.map(moves(Y(100), [[7.00, 1.30, Y(-186)], [8.20, .75, Y(-226)], [8.90, 1.05, Y(-196)]]));
   res.a = res.x.map((v, i) => Math.atan2(v - (cx + 186 * U), H + 250 * U - res.y[i]));
-  res.h = hinge(T, res.x, res.y, res.a, U, moves(.22, [[7.6, .95, .05], [8.5, .7, -.06], [9.2, .9, .06]]));
-  res.sp = T.map(moves(0, [[8.45, .6, 1.35], [9.15, .9, .22]])); res.cu = T.map(moves(.45, [[8.0, .6, .30], [8.42, .6, -.28], [9.12, .9, .14]])); res.cl = T.map(moves(0, [[8.5, .4, .8], [9.1, .5, 0]]));
+  res.h = hinge(T, res.x, res.y, res.a, U, moves(.22, [[7.30, .95, .05], [8.20, .7, -.06], [8.90, .9, .06]]));
+  res.sp = T.map(moves(0, [[8.15, .6, 1.2], [8.85, .9, .22]])); res.cu = T.map(moves(.45, [[7.70, .6, .30], [8.12, .6, -.28], [8.82, .9, .14]])); res.cl = T.map(moves(0, [[8.20, .4, .8], [8.80, .5, 0]]));
   res.z = T.map(() => .28); res.toe = [0, 1, 2, 3].map(() => T.map(() => 0));
   return res;
 }
 
 /* ===== splash/70-build.js ===== */
-// Рисуется в два приёма, чтобы заставка началась сразу: сначала всё для первых трёх секунд, а возвращение клубка
-// и лапка подушечками — пока клубок за краем экрана (движение идёт само, рисование ему не мешает).
-let live = null, info = null, lateT = 0, born = 0;
+// Рисуется по частям, чтобы не было тёмной паузы: пол виден сразу; пока он проявляется, дорисовываются нитка, клубок и лапа,
+// и только потом сцена начинает движение (born). Лапка подушечками, которая придёт к концу, — пока клубок за краем экрана.
+let live = null, info = null, lateT = 0, born = 0, failed = false, spinTo = null, clock = null, zero = null;
+const align = () => { if (zero == null && clock) zero = clock.startTime; if (zero != null) for (const a of live) if (a.effect.getTiming().duration === END * 1000) a.startTime = zero; }; // у всех движений — одно общее начало
 function build(start) {
-  clearTimeout(lateT); const T0 = performance.now(), late = [], sync = REDUCED || start > 2300; if (start == null) born = 0;
+  clearTimeout(lateT); const T0 = performance.now(), late = [], sync = REDUCED || start > 2300; if (zero == null && clock) zero = clock.startTime; if (start == null) { born = 0; zero = null; } clock = null; info = null;
   const root = document.getElementById('splash'); if (live) live.forEach(a => a.cancel()); live = []; root.innerHTML = '';
   const S = layout(), mode = pickLight(), L = LIGHTS[mode]; L.nd = norm(L.dir); root.dataset.light = mode;
   const { U, W, H, P, cx } = S, dpr = Math.min(window.devicePixelRatio || 1, 2.4), m = motion(S), pw = pawMotion(S, m), pl = palmMotion(S, m), { T, N } = m, r = rng(4), MS = END * 1000;
@@ -1048,12 +1109,20 @@ function build(start) {
   const leaf = softBlob(L, W, H, x => { x.fillStyle = '#000'; const rr = rng(mode === 'day' ? 12 : 31); const ox = cx + L.wo[0] * 393 * U, oy = S.cy + Math.max(-.62, L.wo[1]) * 393 * U; for (let b = 0; b < 5; b++) { let px = ox + (b * 95 - 40) * U + rr() * 40, py = oy + (b % 2 ? 60 : 250) * U, a = -.5 + rr() * 1.1; for (let i = 0; i < 11; i++) { px += Math.cos(a) * 24 * U; py += Math.sin(a) * 24 * U; a += (rr() - .45) * .35; for (const s of [-1, 1]) { x.save(); x.translate(px, py); x.rotate(a + s * (.7 + rr() * .5)); x.beginPath(); x.ellipse(17 * U, 0, (14 + rr() * 8) * U, (5 + rr() * 4) * U, 0, 0, TAU); x.fill(); x.restore(); } } } }, (L.soft + 2) * U, L.leaf);
   { const x = leaf.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'destination-in'; const mk = maskAt(.25, [0, 0, 0], 1), b = (L.soft + 2) * U, kk = leaf.width / parseFloat(leaf.style.width); x.imageSmoothingEnabled = true; x.drawImage(mk, 2 * b * kk, 2 * b * kk, W * kk, H * kk); }
   const lw = el('sp-lay', cam); lw.append(leaf); A(lw, [{ transform: 'translate(-3px,-2px) rotate(-.5deg)' }, { transform: 'translate(5px,3px) rotate(.7deg)' }], { duration: 3700, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' });
+  cam.style.transformOrigin = '50% 38%'; cam.style.transform = 'translate(0px,0px) scale(1.0550)';
+  A(cam, [{ opacity: 0 }, { opacity: 1 }], { duration: 800, easing: 'cubic-bezier(.3,0,.4,1)' });
+  const main = () => {
   // тень нитки, нитка
-  const word = el('sp-lay', cam), off = [L.sh[0] * .24 * S.ws * 1.4, L.sh[1] * .24 * S.ws * 1.4 + 1], when = m.when;
-  const pop = (e, t, d) => A(e, [{ opacity: 0, offset: 0 }, { opacity: 0, offset: t / END }, { opacity: 1, offset: Math.min(1, (t + d) / END) }, { opacity: 1, offset: 1 }]);
-  const n = Math.max(12, Math.round(15 * S.ws / .69));
-  threadShade(L, m.path, S.w, n * 3, 1, off).forEach(c => { word.append(c.el); pop(c.el, when((c.s + c.e) / 2), .10); });
-  threadChunks(L, m.path, S.w, n, dpr, r).forEach(c => { word.append(c.el); pop(c.el, when(c.s + 1), .001); });
+  const { R, bx, by } = m, off = [L.sh[0] * .24 * S.ws * 1.4, L.sh[1] * .24 * S.ws * 1.4 + 1], n = Math.max(12, Math.round(15 * S.ws / .69));
+  const lay = (path, a, X0, Y0, len, pos) => { // нитка открывается краем, который едет точно под серединой клубка
+    const h = Math.max(W, H), out = el('sp-lay sp-lane', cam), inn = el('sp-lay', out), q = f2(a * 57.29578); out.style.width = Math.ceil(len) + 'px'; out.style.height = h * 2 + 'px';
+    inn.append(threadShade(L, path, S.w, 1.5, off), drawThread(L, path, S.w, n, dpr, r));
+    series(out, i => `translate(${f2(X0)}px,${f2(Y0)}px) rotate(${q}deg) translate(${Math.round(pos(i) - len)}px,${-h}px)`);
+    series(inn, i => `translate(${-Math.round(pos(i) - len)}px,${h}px) rotate(${-q}deg) translate(${f2(-X0)}px,${f2(-Y0)}px)`);
+  };
+  const c1 = T.findIndex(t => t >= TB), c2 = T.findIndex(t => t >= TC), dir = m.dir, far = W + S.R0 * 2;
+  lay(m.path.slice(0, m.n1), 0, 0, 0, far, i => i < c1 ? Math.min(far, bx[i]) : far);
+  lay(m.path.slice(m.n1 - 1), Math.atan2(dir[1], dir[0]), m.XR, m.Y2, Math.ceil(m.D2 + 4), i => i < c1 ? 0 : (bx[Math.min(i, c2)] - m.XR) * dir[0] + (by[Math.min(i, c2)] - m.Y2) * dir[1]);
   // подписи
   const cap = el('sp-cap', cam); cap.style.top = S.capY + 'px'; const fs = clamp(16.5 * U, 16, 25);
   cap.innerHTML = `<div class="sp-sub" style="font-size:${fs}px">Календарь заботы о питомце</div><div class="sp-bar" style="width:${Math.min(210 * U, W * .56) | 0}px;margin-top:${(18 * U) | 0}px"><i></i><div class="sp-run"></div><div class="sp-mini"></div></div><div class="sp-hint" style="font-size:${Math.max(16, fs)}px;margin-top:${(20 * U) | 0}px"><span>Коснитесь, чтобы начать</span></div>`;
@@ -1062,29 +1131,22 @@ function build(start) {
   A(Q('.sp-hint span'), [{ opacity: 1 }, { opacity: .84 }], { duration: 1500, delay: 5700, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out', fill: 'none' });
   { // полоса загрузки: крошечный клубок катится и оставляет нитку
     const bw = parseInt(Q('.sp-bar').style.width), run = Q('.sp-run'), mini = Q('.sp-mini'), bwid = clamp(4 * U, 4, 6), mr = clamp(8 * U, 8, 12), tp = []; for (let i = 0; i <= bw; i++) tp.push([i, 10]); const [c, x] = canvas(bw, 20, dpr);
-    threadChunks(L, tp, bwid, bw + 1, dpr, r).forEach(q => x.drawImage(q.el, -Math.ceil(bwid * 1.7 + 3) , 10 - bwid * 1.7 - 3 | 0, q.el.width / dpr, q.el.height / dpr)); const inn = el('sp-in', run); inn.append(c);
+    { const q = drawThread(L, tp, bwid, bw + 1, dpr, r); x.drawImage(q, Math.floor(-bwid * 1.7 - 3), Math.floor(10 - bwid * 1.7 - 3), q.width / dpr, q.height / dpr); } const inn = el('sp-in', run); inn.append(c);
     const pr = [[0, .02], [2.2, .22], [4.6, .5], [5.4, .56], [7.4, .80], [9.7, 1], [10, 1]], kf = (f) => { const g = track(pr.map(p => [...p, 's'])); return [...Array(41)].map((_, i) => ({ transform: f(g(i / 4)), offset: i / 40 })); };
     A(run, kf(p => `translateX(${f2((p - 1) * bw)}px)`)); A(inn, kf(p => `translateX(${f2((1 - p) * bw)}px)`));
     const [b, y] = canvas(mr * 2 + 8, mr * 2 + 8, dpr * 1.2); y.translate(mr + 4, mr + 4); drawBall(L, y, mr, rollM(.5, .8), bwid * .72); mini.style.cssText = `left:${-mr - 4}px;top:${10 - mr - 4 - mr * .3}px;width:${mr * 2 + 8}px;height:${mr * 2 + 8}px`; const mi = el('sp-in', mini); mi.append(b);
     A(mini, kf(p => `translateX(${f2(p * bw)}px)`)); A(mi, kf(p => `rotate(${f2(p * bw / mr * 57.3)}deg)`));
   }
   // клубок
-  const { R, bx, by } = m, bsh = el('sp-lay', cam), D = Math.ceil((S.R0 + 7) * 2), Mx = []; let M = M3(rollM(2.8, 1), rollM(.4, .6)), last = null; const fr = []; let ang = 9;
-  for (let i = 0; i < N; i++) { if (i && Math.abs(bx[i] - bx[i - 1]) > 1e-4) { const dx = (bx[i] - bx[i - 1]) / R[i], dy = (by[i] - by[i - 1]) / R[i]; M = M3(rollM(dx, dy), M); ang += Math.hypot(dx, dy); } if (!fr.length || (ang > (T[i] > TC ? .07 : .13) && i - last >= 2)) { fr.push({ i, M, R: R[i] }); ang = 0; last = i; } }
-  const bk = Math.min(dpr, 1.8, Math.sqrt(12e6 / (fr.length * D * D))), ball = el('sp-lay sp-ball', cam), sq = el('sp-lay', ball), cut = fr.findIndex(f => T[f.i] >= TB - .02);
-  const roll = (fs, t0, t1) => { // лента кадров качения: в окошке всегда один
-    const n = fs.length, CO = Math.max(1, Math.min(n, Math.floor(4000 / (D * bk)))), [sheet, sx] = canvas(D * CO, D * Math.ceil(n / CO), bk);
-    fs.forEach((f, k) => { sx.save(); sx.beginPath(); sx.rect(k % CO * D, (k / CO | 0) * D, D, D); sx.clip(); sx.setTransform(bk, 0, 0, bk, ((k % CO + .5) * D) * bk, ((k / CO | 0) + .5) * D * bk); drawBall(L, sx, f.R, f.M, S.w, k === n - 1 || fs[k + 1].i - f.i > 5); sx.restore(); });
-    const win = el('sp-win', sq), pos = k => `translate(${-(k % CO) * D}px,${-(k / CO | 0) * D}px)`; win.style.cssText = `width:${D}px;height:${D}px;left:${-D / 2}px;top:${-D / 2}px`; win.append(sheet);
-    A(sheet, [{ transform: pos(0), offset: 0, easing: 'steps(1,end)' }].concat(fs.map((f, k) => ({ transform: pos(k), offset: Math.max(.0001, T[f.i] / END), easing: 'steps(1,end)' })), [{ transform: pos(n - 1), offset: 1 }]));
-    A(win, [{ opacity: t0 ? 0 : 1, offset: 0, easing: 'steps(1,end)' }, { opacity: 1, offset: Math.max(.0001, t0 / END), easing: 'steps(1,end)' }, { opacity: t1 < END ? 0 : 1, offset: t1 / END }, { opacity: t1 < END ? 0 : 1, offset: 1 }]);
-  };
-  roll(fr.slice(0, cut), 0, TB - .02); late.push(() => roll(fr.slice(cut), TB - .02, END));
+  const bsh = el('sp-lay', cam), ball = el('sp-lay sp-ball', cam), sq = el('sp-lay', ball), yb = makeBall(L, S.R0, Math.min(dpr, 132 / S.R0)); sq.append(yb.el);
+  const Ms = [M3(rollM(2.8, 1), rollM(.4, .6))], step = (i, u) => rollM((bx[i + 1] - bx[i]) / R[i] * u, (by[i + 1] - by[i]) / R[i] * u); for (let i = 0; i < N - 1; i++) Ms.push(M3(step(i, 1), Ms[i])); // поворот = путь / радиус
+  let seen = -1; const turn = ms => { const t = clamp(ms / 1000 / m.dt, 0, N - 1), i = Math.min(N - 2, Math.floor(t)), M = M3(step(i, t - i), Ms[i]); if (seen >= 0 && Math.abs(bx[i] - W / 2) > W / 2 + S.R0 * 1.3) return; const k = M[0] + M[4] * 3 + M[8] * 7; if (k !== seen) { seen = k; yb.draw(M); } };
   const bs = softBlob(L, S.R0 * 2, S.R0 * 2, x => { x.beginPath(); x.arc(S.R0, S.R0, S.R0 * .97, 0, TAU); x.fill(); }, L.shB * U * 1.4, L.shA), bs2 = softBlob(L, S.R0 * 2, S.R0 * 2, x => { x.beginPath(); x.arc(S.R0, S.R0, S.R0, 0, TAU); x.fill(); }, 5 * U, .5);
   for (const [b, k] of [[bs, 1], [bs2, 0]]) { const w = el('sp-lay', bsh), v = el('sp-lay', w); v.style.transform = `translate(${-S.R0}px,${-S.R0}px)`; v.append(b); series(w, i => `translate(${f2(bx[i] + k * L.sh[0] * .95 * R[i] / 50)}px,${f2(by[i] + (k * L.sh[1] * .95 + 1) * R[i] / 50)}px) scale(${f2(R[i] / S.R0)})`); }
-  series(ball, i => `translate(${f2(bx[i])}px,${f2(by[i])}px)`);
+  spinTo = turn; const go = clock = series(ball, i => `translate(${f2(bx[i])}px,${f2(by[i])}px)`);
+  turn(REDUCED ? MS : 0); { const me = live, spin = () => { if (live !== me) return; turn(go.currentTime || 0); requestAnimationFrame(spin); }; if (go) requestAnimationFrame(spin); }
   const SQ = T.map(t => .035 * mj((t - TC + .02) / .07) * (1 - mj((t - TREL) / .3)));
-  series(sq, i => `scale(${(1 + SQ[i]).toFixed(3)})`);
+  series(sq, i => `scale(${(R[i] / S.R0 * (1 + SQ[i])).toFixed(4)})`);
   // пушинки от ударов
   const puff = (t0, x, y, n, rad) => { for (let i = 0; i < n; i++) { const a = r() * TAU, d = rad * (.7 + r() * .9), [c, q] = canvas(14, 14, dpr); q.translate(7, 7); q.lineCap = 'round'; const y2 = i % 3 === 0; for (let k = 0; k < 5; k++) { const b = r() * TAU, l = 3 + r() * 3; hair(q, 0, 0, Math.cos(b), Math.sin(b), l, .5, .3, rgb(y2 ? yarnTone(L, .6) : shade(L, FUR.light, 0, 0, 1, 1), .8)); } const w = el('sp-lay', cam); w.append(c); const X = k => `translate(${f2(x + Math.cos(a) * d * k - 7)}px,${f2(y + Math.sin(a) * d * k * .8 - 7 + k * k * 8)}px) rotate(${f2(k * 200 * (r() - .5))}deg) scale(${f2(.7 + r() * .7)})`; const o = t => (t0 + t) / END; A(w, [{ opacity: 0, transform: X(.35), offset: 0 }, { opacity: 0, transform: X(.35), offset: o(0) }, { opacity: 1, transform: X(.55), offset: o(.04), easing: 'cubic-bezier(.1,.7,.3,1)' }, { opacity: .85, transform: X(1), offset: o(.6), easing: 'ease-in-out' }, { opacity: 0, transform: X(1.25), offset: o(1.5) }, { opacity: 0, transform: X(1.25), offset: 1 }]); } };
   puff(TC, S.rest[0], S.rest[1], 4, S.R1 * 1.6);
@@ -1095,7 +1157,7 @@ function build(start) {
     const K = P * dpr, sp = buildPaw(L, K, palm), shw = el('sp-lay', cam), w = el('sp-lay ' + (palm ? 'sp-palm' : 'sp-paw'), cam), idle = el('sp-lay', w), hand = el('sp-lay', idle);
     const si = softBlob(L, 184, 780, x => { x.translate(92, 118); const im = (c) => x.drawImage(c, parseFloat(c.style.left), parseFloat(c.style.top), parseFloat(c.style.width), parseFloat(c.style.height)); im(sp.arm); im(sp.hand); sp.toes.forEach((c, j) => { const t = TOES[j]; x.save(); x.translate(t.x, t.y); x.rotate(t.r / 57.3); x.scale(t.s, t.s); im(c); x.restore(); }); }, 7 + L.shB * .5, L.shA * 1.05); const sv = el('sp-lay', shw); sv.style.transform = 'translate(-92px,-118px)'; sv.append(si);
     const k = i => P * (1 + .075 * mo.z[i]), wrist = i => { const a = mo.a[i], b = a + mo.h[i], s = k(i); return [mo.x[i] + Math.sin(a) * 18 * s - Math.sin(b) * 106 * s, mo.y[i] - Math.cos(a) * 18 * s + Math.cos(b) * 106 * s]; };
-    const hid = i => palm ? T[i] < 7.3 : T[i] > 7.7; // за краем экрана не двигаем
+    const hid = i => palm ? T[i] < 6.98 : T[i] > 7.7; // за краем экрана не двигаем
     series(w, i => { const p = wrist(i); return `translate(${f2(p[0])}px,${f2(p[1])}px) rotate(${f2(mo.a[i] * 57.3)}deg) scale(${k(i).toFixed(3)})`; });
     series(shw, i => { const p = wrist(i), l = .45 + mo.z[i] * 1.9; return `translate(${f2(p[0] + L.sh[0] * l * P)}px,${f2(p[1] + L.sh[1] * l * P)}px) rotate(${f2((mo.a[i] + mo.h[i] * .5) * 57.3)}deg) scale(${(k(i) * 1.0).toFixed(3)})`; });
     series(shw, i => f2(1 - .33 * mo.z[i]), 'opacity');
@@ -1113,18 +1175,20 @@ function build(start) {
   mkPaw(0, pw); late.push(() => mkPaw(1, pl));
   // камера: медленный наезд отпускает, на ударах — толчок; свет разгорается
   series(cam, i => { const t = T[i], z = 1 + .055 * (1 - EZ.s(clamp(t / 4.9, 0, 1))) + .012 * ss(7.2, 10, t); return `translate(0px,0px) scale(${z.toFixed(4)})`; });
-  cam.style.transformOrigin = '50% 38%';
-  A(cam, [{ opacity: .3 }, { opacity: 1 }], { duration: 600, easing: 'cubic-bezier(.3,0,.4,1)' });
   info = { word: [S.wx, S.wordY - 108 * S.vs, S.wx + S.wordW, S.wordY + 4], rest: S.rest, light: mode, ms: Math.round(performance.now() - T0), full: false };
   if (!born) born = performance.now();
-  const rest = () => { late.forEach(f => f()); info.full = true; };
+  const rest = () => { late.forEach(f => f()); align(); info.full = true; };
+  if (start != null) align();
   if (sync) rest(); else lateT = setTimeout(rest, Math.max(0, 2480 - (performance.now() - born)));
+  };
+  if (sync || start != null) main(); else lateT = setTimeout(() => requestAnimationFrame(() => { lateT = setTimeout(() => { try { main(); } catch (e) { failed = true; } }, 0); }), 0);
 }
 let rz = 0, wd = innerWidth, ht = innerHeight; // повернули экран или iPhone уточнил высоту — рисуем заново с того же места
-const onSize = () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth !== wd || innerHeight > ht + 4) { wd = innerWidth; ht = innerHeight; build(performance.now() - born); } }, 200); };
+const onSize = () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth !== wd || innerHeight > ht + 4) { wd = innerWidth; ht = innerHeight; build(born ? performance.now() - born : null); } }, 200); };
 function stop() { clearTimeout(lateT); clearTimeout(rz); removeEventListener('resize', onSize); if (live) live.forEach(a => a.cancel()); live = null; for (const c of document.querySelectorAll('#splash canvas')) c.width = c.height = 0; } // iPhone: отдать память сразу
 build(); addEventListener('resize', onSize);
-return { get info() { return info; }, stop, get live() { return live; } };
+return { get info() { return info; }, get born() { return born; }, get failed() { return failed; }, turn(ms) { spinTo(ms); }, // turn — повернуть клубок как в этот миг (для проверок)
+  stop, get live() { return live; } };
 })(); } catch (e) { document.documentElement.classList.add("nosplash"); } // не нарисовалась — приложение открывается без заставки
 </script>
 <div id="app"></div>
@@ -3581,9 +3645,10 @@ const Splash = (() => {
   }
   function tick() {
     if (done) return;
-    const t = Date.now() - t0;
+    if (scene && scene.failed) { finish(); return; } // не нарисовалась — сразу приложение
+    const all = Date.now() - t0, t = !scene ? all : scene.born ? performance.now() - scene.born : 0; // время — от начала движения
     if (ready && t >= HINT_MS && !can) { can = true; el.classList.add('can'); }
-    if ((ready && t >= MS) || t >= MAX_MS) { finish(); return; }
+    if ((ready && t >= MS) || all >= MAX_MS) { finish(); return; }
     setTimeout(tick, 100);
   }
   if (off) {
