@@ -1,17 +1,19 @@
-// Нитка и клубок. Нитка нарисована целиком заранее и разрезана на короткие кусочки: каждый открывается ровно тогда, когда над ним прошёл клубок.
+// Нитка: рисуется целиком на одном холсте, кусочек за кусочком — поэтому в петлях букв верхний виток лежит на нижнем.
 const NEU = [1.14, 1.06, .95], YARN = { hi: [255, 243, 224], mid: [250, 219, 180], lo: [176, 110, 70], deep: [84, 44, 26] };
 function yarnTone(L, k) { // k: −1 тень … 1 свет
   const c = k > 0 ? mix(YARN.mid, YARN.hi, k) : mix(YARN.mid, YARN.lo, -k), q = .62 + .34 * k;
   return [0, 1, 2].map(i => soft(c[i] * (lerp(L.fill[i], .40, .4) * .84 + lerp(L.key[i], NEU[i], .55) * q * 1.06)));
 }
-function threadChunks(L, path, w, n, K, r) { // path: [[x,y]…] с шагом 1 px (условно), n — точек в кусочке
-  const out = [], N = path.length, tan = i => { const a = path[Math.max(0, i - 2)], b = path[Math.min(N - 1, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
-  const pad = w * 1.7 + 3;
+function pathCanvas(path, pad, K, off = [0, 0]) { // холст по размеру линии, рисовать — в координатах экрана
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of path) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+  x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad); const [c, x] = canvas(Math.ceil(x1 + pad) - x0, Math.ceil(y1 + pad) - y0, K); x.translate(-x0, -y0);
+  c.style.transform = `translate(${x0 + off[0]}px,${y0 + off[1]}px)`; return [c, x];
+}
+function drawThread(L, path, w, n, K, r) { // path: [[x,y]…] с шагом 1 px (условно), n — точек в кусочке
+  const N = path.length, tan = i => { const a = path[Math.max(0, i - 2)], b = path[Math.min(N - 1, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const [c, x] = pathCanvas(path, w * 1.7 + 3, K); x.lineJoin = 'round';
   for (let s = 0; s < N - 1; s += n) {
-    const e = Math.min(N - 1, s + n); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-    for (let i = s; i <= e; i++) { const p = path[i]; x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
-    x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad); x1 = Math.ceil(x1 + pad); y1 = Math.ceil(y1 + pad);
-    const [c, x] = canvas(x1 - x0, y1 - y0, K); x.translate(-x0, -y0); x.lineJoin = 'round';
+    const e = Math.min(N - 1, s + n);
     const line = (off, lw, col, cap) => { x.lineWidth = lw; x.strokeStyle = col; x.lineCap = cap || 'butt'; x.beginPath(); for (let i = s; i <= e; i++) { const p = path[i], t = tan(i); x.lineTo(p[0] - t[1] * off, p[1] + t[0] * off); } x.stroke(); };
     line(0, w * 1.36, 'rgba(46,20,10,.42)'); line(0, w, rgb(yarnTone(L, -.55)));
     for (let i = s; i <= e; i++) { // свет зависит от наклона нитки: светлая сторона — к источнику
@@ -26,12 +28,10 @@ function threadChunks(L, path, w, n, K, r) { // path: [[x,y]…] с шагом 1
     }
     x.lineCap = 'round'; x.lineWidth = .45;
     for (let k = 0; k < n * .5; k++) { const i = s + (r() * (e - s) | 0), p = path[i], t = tan(i), sg = r() > .5 ? 1 : -1, a = w * (.35 + r() * .2), b = w * (.6 + r() * .35), z = (r() - .3) * w; x.strokeStyle = rgb(yarnTone(L, .6), .34); x.beginPath(); x.moveTo(p[0] - t[1] * a * sg, p[1] + t[0] * a * sg); x.quadraticCurveTo(p[0] - t[1] * b * sg + t[0] * z * .3, p[1] + t[0] * b * sg + t[1] * z * .3, p[0] - t[1] * b * sg * .95 + t[0] * z, p[1] + t[0] * b * sg * .95 + t[1] * z); x.stroke(); }
-    c.style.transform = `translate(${x0}px,${y0}px)`;
-    out.push({ el: c, s, e });
   }
-  return out;
+  return c;
 }
-// Клубок: настоящие витки на шаре, поворачиваются по-честному вслед за качением
+// Поворот шара при качении и крошечный клубок на полосе загрузки (большой — в 45-ball)
 const M3 = (a, b) => [0, 1, 2].flatMap(i => [0, 1, 2].map(j => a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]));
 function rollM(dx, dy) { // поворот шара при смещении (dx,dy) в радиусах
   const an = Math.hypot(dx, dy); if (an < 1e-6) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
@@ -65,15 +65,10 @@ function drawBall(L, x, R, M, w, fine) { // центр 0,0
   x.restore();
 }
 
-function threadShade(L, path, w, n, K, off) { // тень нитки на полу, крупными кусками
-  const out = [], N = path.length, pad = w * 2 + 2;
-  for (let s = 0; s < N - 1; s += n) {
-    const P = path.slice(s, Math.min(N, s + n + 1)), xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.floor(Math.min(...xs) - pad), y0 = Math.floor(Math.min(...ys) - pad), x1 = Math.ceil(Math.max(...xs) + pad), y1 = Math.ceil(Math.max(...ys) + pad);
-    const [c, x] = canvas(x1 - x0, y1 - y0, K); x.translate(-x0, -y0); x.lineJoin = 'round'; x.lineCap = 'butt';
-    for (const [m, a] of [[2.5, .07], [2, .09], [1.6, .12], [1.2, .16], [.8, .2]]) { x.lineWidth = w * m; x.strokeStyle = `rgba(${L.shC},${a * L.shA * 1.9})`; x.beginPath(); P.forEach(p => x.lineTo(p[0], p[1])); x.stroke(); }
-    c.style.transform = `translate(${x0 + off[0]}px,${y0 + off[1]}px)`; out.push({ el: c, s, e: s + P.length - 1 });
-  }
-  return out;
+function threadShade(L, path, w, K, off) { // тень нитки на полу
+  const [c, x] = pathCanvas(path, w * 2 + 2, K, off); x.lineJoin = 'round'; x.lineCap = 'butt';
+  for (const [m, a] of [[2.5, .07], [2, .09], [1.6, .12], [1.2, .16], [.8, .2]]) { x.lineWidth = w * m; x.strokeStyle = `rgba(${L.shC},${a * L.shA * 1.9})`; x.beginPath(); path.forEach(p => x.lineTo(p[0], p[1])); x.stroke(); }
+  return c;
 }
 function softBlob(L, w, h, draw, blur, a) { // мягкая тень любой формы: силуэт в малом размере, трижды размытый
   const k = Math.min(1, 7 / blur), W = Math.ceil((w + blur * 4) * k), H = Math.ceil((h + blur * 4) * k), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true });
