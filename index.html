@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-21·063ca328">
-<meta name="app-version" content="10">
+<meta name="app-build" content="2026-12-22·309e5d10">
+<meta name="app-version" content="11">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#16120F">
@@ -87,7 +87,7 @@ h1, h2, h3, p { margin: 0; }
 }
 .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 6px 2px 18px; }
 .top h1 { font-size: 34px; line-height: 1.12; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
-.eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.eyebrow { font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; white-space: nowrap; }
 .top-btn { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; background: var(--card); color: var(--text2); flex: none; }
 .top-btn:active { background: var(--card2); }
 .top-pet { background: var(--grad); color: var(--ink); }
@@ -807,9 +807,8 @@ const Core = (() => {
   }
   function spanText(n) { // длинные сроки — месяцами и годами: «через 3 месяца»
     if (n < 60) return dueText(n);
-    if (n < 365) { const m = Math.round(n / 30.4); return 'через ' + m + ' ' + plural(m, UNITS.m); }
-    const y = Math.floor(n / 365), m = Math.round((n - y * 365) / 30.4);
-    return 'через ' + y + ' ' + plural(y, UNITS.y) + (m > 0 && m < 12 ? ' ' + m + ' ' + plural(m, ['месяц', 'месяца', 'месяцев']) : '');
+    const all = Math.round(n / 30.44), y = Math.floor(all / 12), m = all % 12;
+    return 'через ' + [y ? y + ' ' + plural(y, UNITS.y) : '', m ? m + ' ' + plural(m, UNITS.m) : ''].filter(Boolean).join(' ');
   }
   function everyText(sch) {
     const n = sch.n, u = sch.unit;
@@ -852,6 +851,8 @@ const Core = (() => {
     const last = {}, byDate = {}, slots = {};
     for (const r of Object.values(doc.recs || {})) {
       if (!r || r.d) continue;
+      const c = (doc.cats || {})[r.cat];
+      if (!c || c.d) continue; // категорию удалили — её записи нигде не показываем (в журнале они остаются)
       (byDate[r.date] || (byDate[r.date] = [])).push(r);
       if (r.slot) { (slots[r.cat] || (slots[r.cat] = {}))[r.slot] = r; continue; }
       if (!last[r.cat] || r.date > last[r.cat]) last[r.cat] = r.date;
@@ -898,13 +899,13 @@ const Core = (() => {
     if (s.from === 'plan') {
       let k = nearestK(s, first);
       while (step(s.start, s, k) <= first) k++;
-      for (let i = 0; i < 400; i++, k++) {
+      for (let i = 0; i < 6000; i++, k++) {
         const g = step(s.start, s, k);
         if (g > to) break;
         if (g >= from) out.push({ date: g, real: false });
       }
     } else {
-      for (let k = 1; k < 400; k++) {
+      for (let k = 1; k < 6000; k++) { // «каждый день» — и на годы вперёд: лист календаря дописывается без конца
         const g = step(first, s, k);
         if (g > to) break;
         if (g >= from) out.push({ date: g, real: false });
@@ -1342,7 +1343,7 @@ const started = () => !!store.get('started', false);
 
 function commit(silent) {
   DOC = Core.clean(DOC); // один и тот же вид записи на всех устройствах и на сервере
-  store.set('doc', DOC);
+  if (!store.set('doc', DOC)) toast('Не получилось сохранить: на телефоне нет места', { ms: 6000 });
   IDX = Core.index(DOC);
   store.set('dirty', true);
   Sync.soon();
@@ -1420,11 +1421,24 @@ function markDone(catId, date, extra) {
   putRec(rec, (rec.skip ? 'Пропущено: ' : 'Отмечено: ') + cat.name);
   return rec;
 }
+// «Пропустить»: следующий срок — тот, что идёт за пропущенным. Обычный расчёт (от даты отметки) этого не даёт, если пропускают
+// заранее или сильно позже: срок остался бы прежним или перескочил лишний раз. Тогда закрепляем его, как при переносе.
+function skipDue(catId) {
+  const cat = DOC.cats[catId], today = todayStr(), due = cat && Core.nextDue(cat, IDX.last[catId]);
+  if (!due) return;
+  const first = due > today ? due : today;
+  const next = (Core.occurrences(cat, IDX.last[catId], first, Core.step(first, cat.sch, 2), today)[1] || {}).date;
+  markDone(catId, today, { skip: 1, time: '' });
+  const c = Object.assign({}, DOC.cats[catId]);
+  if (c.nx && c.nx.for === today) delete c.nx;
+  if (next && Core.nextDue(c, today) !== next) c.nx = { date: next, for: today };
+  if (Core.canon(c) !== Core.canon(DOC.cats[catId])) putCat(c);
+}
 function toggleDose(catId, slot) {
   const taken = (IDX.slots[catId] || {})[slot];
   if (taken) { delRec(taken.id, null); return false; }
   const cat = DOC.cats[catId];
-  putRec({ id: newId(), cat: catId, date: slot.slice(0, 10), time: nowTime(), what: cat.what || '', dose: cat.dose || '', note: '', slot }, null);
+  putRec({ id: newId(), cat: catId, date: slot.slice(0, 10), time: slot.slice(0, 10) === todayStr() ? nowTime() : slot.slice(11), what: cat.what || '', dose: cat.dose || '', note: '', slot }, null);
   return true;
 }
 function moveDue(catId, date) {
@@ -1626,10 +1640,23 @@ function parseBackup(text) {
     return Core.clean(j.doc);
   } catch (e) { return null; }
 }
-function importDoc(doc) { // объединяет: ничего из текущего журнала не пропадает
+// Объединяет: из текущего журнала ничего не пропадает, а удалённое, которое есть в копии, возвращается.
+function importDoc(doc) {
   store.set('backup', { at: Date.now(), doc: DOC });
-  DOC = Core.merge(DOC, doc);
+  const was = DOC;
+  DOC = Core.merge(was, doc);
   bumpU();
+  for (const k of ['cats', 'recs', 'visits']) {
+    for (const [id, x] of Object.entries(DOC[k])) {
+      if (!x.d) continue;
+      const a = was[k][id], b = doc[k][id], keep = a && !a.d ? a : b && !b.d ? b : null; // где запись жива — ту и оставляем
+      if (keep) DOC[k][id] = Object.assign({}, keep, { u: stamp() });
+    }
+  }
+  const pet = {}; // кличка на новом телефоне введена позже копии — день рождения и заметку всё равно берём из неё
+  for (const f of ['name', 'birth', 'note']) if (!DOC.pet[f] && (was.pet[f] || doc.pet[f])) pet[f] = was.pet[f] || doc.pet[f];
+  if (Object.keys(pet).length) DOC.pet = Object.assign({}, DOC.pet, pet, { u: stamp() });
+  store.set('pushed', 0); // записи из копии старые — без этого они не ушли бы на второй телефон
   commit();
 }
 
@@ -1639,6 +1666,7 @@ let TAB = store.get('tab', 'today');
 const VIEW = { month: '', tday: '', hist: 'all', histMax: 60 }; // tday — день, открытый в «Сегодня» ('' — сегодня)
 const SCREENS = {};  // имя вкладки → функция, которая возвращает разметку экрана
 const ACT = {};      // имя действия (data-a) → обработчик
+let DRAWN = '';      // какой был день, когда рисовали экран
 const AFTER = [];    // что сделать сразу после перерисовки экрана (плавные переходы)
 const TABS = [['today', 'Сегодня', 'paw'], ['cal', 'Календарь', 'calendar'], null, ['hist', 'История', 'list'], ['set', 'Настройки', 'gear']];
 const VISIT_CAT = { icon: 'steth', color: 'snow', name: 'Визит к ветеринару' }; // визиты остались только в «Истории» (решение от 20.12.2026)
@@ -1656,6 +1684,7 @@ function render() {
     return;
   }
   if (!SCREENS[TAB]) TAB = 'today';
+  DRAWN = todayStr();
   app.className = '';
   app.innerHTML = SCREENS[TAB]();
   for (const f of AFTER) f();
@@ -1680,6 +1709,7 @@ ACT.tab = (el) => {
   const id = el.dataset.id;
   if (id === 'today' && TAB === 'today' && VIEW.tday && VIEW.tday !== todayStr()) { ACT['t-today'](); return; }
   if (id === 'today') VIEW.tday = '';
+  if (id === TAB && id === 'cal') { ACT['cal-today'](); return; } // лист начинается год назад — возвращаем к сегодня, а не в его начало
   if (id === TAB) { window.scrollTo({ top: 0, behavior: REDUCED() ? 'auto' : 'smooth' }); return; }
   if (id === 'cal') VIEW.month = (VIEW.tday || todayStr()).slice(0, 7);
   go(id);
@@ -1781,6 +1811,7 @@ function slide(dir, to) {
 (() => {
   let s = null;
   document.addEventListener('touchstart', (e) => {
+    if (s) pgClear(s.panes); // добавился второй палец — убрать соседей, иначе лента осталась бы сдвинутой
     s = null;
     if (SLIDING || SHEETS.length || e.touches.length !== 1 || !e.target.closest) return;
     const z = zonesOf(TAB).find((x) => e.target.closest(x.area));
@@ -1870,7 +1901,10 @@ function closeSheet(all) {
   sh.el.style.pointerEvents = 'none';
   setTimeout(() => sh.el.remove(), REDUCED() ? 0 : 340);
   if (sh.opts.onClose) sh.opts.onClose();
-  if (!SHEETS.length) document.documentElement.classList.remove('lock');
+  if (!SHEETS.length) {
+    document.documentElement.classList.remove('lock');
+    if (started() && DRAWN && DRAWN !== todayStr()) render(); // пока окно было открыто, наступил новый день
+  }
   if (all && SHEETS.length) closeSheet(true);
 }
 ACT['sheet-close'] = () => closeSheet();
@@ -1958,6 +1992,7 @@ function onField(e) {
   if (t.dataset.i !== undefined) { form[f] = form[f].slice(); form[f][+t.dataset.i] = v; } else form[f] = v;
   if (t.dataset.touch) form[t.dataset.touch] = true;
   if (t.type === 'color') { colorLive(t, form); return; }
+  if (f === 'n') { everyLive(t, form); return; }
   if (t.parentNode.classList.contains('dt')) { // свой текст поверх поля даты или времени
     const lab = dtLabel(t.type, v);
     t.parentNode.classList.toggle('empty', !lab);
@@ -2021,7 +2056,7 @@ function ringHtml(p, inner) {
 function dotsHtml(m) {
   if (!m) return '<span class="dots"></span>';
   const seen = new Set(), out = [];
-  for (const x of m.done) if (!seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i style="--c:' + markColor(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
+  for (const x of m.done) if (!x.rec.skip && !seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i style="--c:' + markColor(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
   for (const x of m.plan) if (!x.missed && !seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i class="pl" style="--c:' + markColor(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
   return '<span class="dots">' + out.slice(0, 3).join('') + '</span>';
 }
@@ -2111,15 +2146,16 @@ function dayLists(d, m, today) {
     }
   }
   // приёмы курса, отмеченные в день, когда больше нечего отмечать, — тоже галочками
-  const shown = new Set(m.plan.filter((x) => x.course).map((x) => x.cat.id));
-  list += m.done.filter((x) => x.rec.slot && !shown.has(x.cat.id)).map((x) => taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.rec), time: x.rec.slot.slice(11), go: 'dose', slot: x.rec.slot, done: true })).join('');
+  // (и отмеченные по прежнему расписанию, если время приёмов потом поменяли)
+  const shown = new Set(m.plan.filter((x) => x.course).flatMap((x) => Core.slotsOn(x.cat, d).map((sl) => x.cat.id + sl)));
+  list += m.done.filter((x) => x.rec.slot && !shown.has(x.cat.id + x.rec.slot)).map((x) => taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.rec), time: x.rec.slot.slice(11), go: 'dose', slot: x.rec.slot, done: true })).join('');
   const recs = m.done.filter((x) => !x.rec.slot);
   return { tasks: list, recs: recs.map((x) => recRow(x.rec, x.cat)).join(''), nRecs: recs.filter((x) => !x.rec.skip).length };
 }
 function otherDay(d, today) {
   const m = Core.marks(DOC, IDX, d, d, today)[d] || { done: [], plan: [], visits: [] };
   const L = dayLists(d, m, today), n = Core.diff(d, today), past = n < 0;
-  const plan = m.plan.length, doses = m.done.filter((x) => x.rec.slot).length, done = L.nRecs + doses;
+  const plan = m.plan.reduce((k, x) => k + (x.course ? x.left : 1), 0), doses = m.done.filter((x) => x.rec.slot).length, done = L.nRecs + doses;
   let ring, title, sub;
   if (past) {
     ring = ringHtml(done ? (plan ? done / (done + plan) : 1) : 0, done ? '<b>' + done + '</b>' : icon('paw'));
@@ -2162,7 +2198,7 @@ SCREENS.today = () => {
   const today = todayStr(), d = shownDay();
   const pet = (DOC.pet.name || '').trim(), n = Core.diff(d, today);
   const name = n === 0 ? 'Сегодня' : n === 1 ? 'Завтра' : n === -1 ? 'Вчера' : Core.dayMonth(d);
-  const eye = Core.WD_FULL[Core.weekday(d)] + (Math.abs(n) <= 1 ? ', ' + Core.dateText(d, today) : d.slice(0, 4) !== today.slice(0, 4) ? ', ' + d.slice(0, 4) : '');
+  const eye = Math.abs(n) === 1 ? Core.WD_SHORT[Core.weekday(d)] + ', ' + Core.dateText(d, today) : Core.WD_FULL[Core.weekday(d)] + (n === 0 ? ', ' + Core.dateText(d, today) : d.slice(0, 4) !== today.slice(0, 4) ? ', ' + d.slice(0, 4) : '');
   let h = '<header class="top"><div><div class="eyebrow">' + eye + '</div><h1' + (n ? ' class="dh"' : '') + '>' + name + '</h1></div><div class="top-r">'
     + (n ? '<button type="button" class="btn sm" data-a="t-today">Сегодня</button>' : '') + petBtn(pet) + '</div></header>';
   return h + '<div class="pager">' + weekHtml(d, today) + '</div><div class="pager"><div class="swipe" id="tswipe">' + dayBody(d) + '</div></div>';
@@ -2182,7 +2218,8 @@ function dayBody(d) {
   const soon = a.soon.filter((x) => !x.visit);
   const dosesLeft = a.doses.filter((x) => !x.rec).length;
   const left = a.due.length + dosesLeft;
-  const doneRecs = a.done.filter((r) => !r.slot);
+  const nowSlots = new Set(a.doses.map((x) => x.cat.id + x.slot));
+  const doneRecs = a.done.filter((r) => !r.slot || !nowSlots.has(r.cat + r.slot)); // приёмы по прежнему расписанию — тоже в «Сделано»
   const doneN = doneRecs.filter((r) => !r.skip).length + (a.doses.length - dosesLeft);
   const total = left + doneN;
   let title, sub, ring;
@@ -2235,6 +2272,7 @@ function bannerHtml() {
 ACT['hint-x'] = (el) => { store.set(el.dataset.id, true); render(); };
 
 ACT.done = (el) => {
+  if (el.classList.contains('on')) return; // второе касание подряд — не вторая запись
   el.classList.add('on', 'pop');
   setTimeout(() => markDone(el.dataset.id, el.dataset.d || undefined), REDUCED() ? 0 : 260);
 };
@@ -2320,8 +2358,8 @@ function calYears(fromM, toM) {
       h += '<button type="button" class="ym' + (ym === now ? ' cur' : '') + '" data-a="cal-month" data-m="' + ym + '" aria-label="' + Core.MONTHS[mo - 1] + ' ' + y + '"><b>' + Core.MONTHS[mo - 1] + '</b><span class="mg">';
       for (let i = 0; i < lead; i++) h += '<i></i>';
       for (let i = 0; i < len; i++) {
-        const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today);
-        h += '<i class="' + ('md' + (d === today ? ' now' : '') + p.cls + (m && m.done.length ? ' done' : '')) + '"' + (p.style || (m && m.done.length ? ' style="--c:' + markColor(m.done[0].cat) + '"' : '')) + '>' + (i + 1) + '</i>';
+        const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today), dn = m && m.done.find((x) => !x.rec.skip);
+        h += '<i class="' + ('md' + (d === today ? ' now' : '') + p.cls + (dn ? ' done' : '')) + '"' + (p.style || (dn ? ' style="--c:' + markColor(dn.cat) + '"' : '')) + '>' + (i + 1) + '</i>';
       }
       for (let i = lead + len; i < 42; i++) h += '<i></i>'; // всегда 6 недель: месяцы одной высоты
       h += '</span></button>';
@@ -2426,6 +2464,7 @@ SCREENS.hist = () => {
   const today = todayStr(), cats = Core.cats(DOC);
   const visits = Core.alive(DOC.visits); // визиты больше не заводятся, прежние — здесь, и прошедшие, и будущие
   if (VIEW.hist !== 'all' && VIEW.hist !== 'visits' && !(DOC.cats[VIEW.hist] && !DOC.cats[VIEW.hist].d)) VIEW.hist = 'all';
+  if (VIEW.hist === 'visits' && !visits.length) VIEW.hist = 'all'; // удалили последний визит
   let h = '<header class="top"><div><h1>История</h1></div></header>';
   const chip = (id, name, on) => '<button type="button" class="chip txt' + (on ? ' on' : '') + '" data-a="hist-f" data-id="' + id + '"><span>' + esc(name) + '</span></button>';
   if (cats.length) {
@@ -2624,13 +2663,17 @@ ACT.export = () => exportFile();
 ACT.import = () => {
   const inp = document.createElement('input');
   inp.type = 'file'; inp.accept = 'application/json,.json';
+  inp.style.display = 'none';
+  document.body.appendChild(inp); // на iPhone поле вне страницы может не сообщить о выборе файла
+  inp.addEventListener('cancel', () => inp.remove());
   inp.addEventListener('change', async () => {
+    inp.remove();
     const file = inp.files && inp.files[0];
     if (!file) return;
     const doc = parseBackup(await file.text());
     if (!doc) { toast('Это не копия Buskoved'); return; }
     const n = Core.alive(doc.recs).length, c = Core.cats(doc).length, v = Core.alive(doc.visits).length;
-    const ok = await ask({ title: 'Восстановить из копии?', text: 'В файле: категорий — ' + c + ', записей — ' + n + (v ? ', визитов — ' + v : '') + '. Они добавятся к тому, что есть сейчас; ничего не удалится.', ok: 'Восстановить' });
+    const ok = await ask({ title: 'Восстановить из копии?', text: 'В файле: категорий — ' + c + ', записей — ' + n + (v ? ', визитов — ' + v : '') + '. Они добавятся к тому, что есть сейчас, удалённые вернутся; ничего не удалится.', ok: 'Восстановить' });
     if (ok) { closeSheet(true); importDoc(doc); toast('Готово — записи из копии добавлены'); }
   });
   inp.click();
@@ -2673,6 +2716,8 @@ function catBody(id) {
   if (!cat || cat.d) return null;
   const today = todayStr(), s = cat.sch || { t: 'none' }, last = IDX.last[id];
   const tile = (a, ic, text) => '<button type="button" class="btn tile" data-a="' + a + '" data-id="' + id + '">' + icon(ic) + text + '</button>';
+  const recs = Core.alive(DOC.recs).filter((r) => r.cat === id && !r.slot).sort((a, b) => (a.date + (a.time || '') > b.date + (b.time || '') ? -1 : 1));
+  const did = (recs.find((r) => !r.skip) || {}).date; // пропуск — не «прошлый раз»
   let when = '', main = '', tiles = '';
   if (s.t === 'every') {
     const due = Core.nextDue(cat, last), n = Core.diff(due, today);
@@ -2693,15 +2738,14 @@ function catBody(id) {
       tiles = tile('rec-new', 'plus', 'Запись') + tile('cat-edit', 'edit', 'Изменить');
     }
   } else {
-    when = last ? '<div class="when">В прошлый раз — ' + Core.dateText(last, today) + (last === today ? '' : ', ' + days(Core.diff(today, last)) + ' назад') + '</div>' : '';
+    when = did ? '<div class="when">В прошлый раз — ' + Core.dateText(did, today) + (did === today ? '' : ', ' + days(Core.diff(today, did)) + ' назад') + '</div>' : '';
     main = '<button type="button" class="btn pri wide" data-a="done-close" data-id="' + id + '">' + icon('check', 'bold') + 'Отметить сегодня</button>';
     tiles = tile('rec-new', 'calendar', 'Другой день') + tile('cat-edit', 'edit', 'Изменить');
   }
   let h = '<div class="detail-head">' + badgeHtml(cat, 'lg') + '<h3>' + esc(cat.name) + '</h3>'
     + (subOf(cat) ? '<div class="sub">' + subOf(cat) + '</div>' : '')
-    + '<div class="sub muted">' + cap(Core.schText(cat, today)) + (s.t === 'every' && last ? ' · в прошлый раз ' + Core.dateText(last, today) : '') + '</div>' + when + '</div>';
+    + '<div class="sub muted">' + cap(Core.schText(cat, today)) + (s.t === 'every' && did ? ' · в прошлый раз ' + Core.dateText(did, today) : '') + '</div>' + when + '</div>';
   h += main + '<div class="btn-row' + (tiles.split('class="btn tile"').length > 4 ? ' four' : '') + '" style="margin-top:' + (main ? 10 : 0) + 'px">' + tiles + '</div>';
-  const recs = Core.alive(DOC.recs).filter((r) => r.cat === id && !r.slot).sort((a, b) => (a.date + (a.time || '') > b.date + (b.time || '') ? -1 : 1));
   if (recs.length) {
     h += '<div class="sec-h" style="margin-top:24px"><h2>Последние записи</h2>' + (recs.length > 4 ? '<button type="button" class="more" data-a="cat-hist" data-id="' + id + '">Все</button>' : '') + '</div>'
       + '<div class="rows">' + recs.slice(0, 4).map((r) => recRow(r, cat, true)).join('') + '</div>';
@@ -2710,7 +2754,7 @@ function catBody(id) {
 }
 ACT.noop = () => {};
 ACT['done-close'] = (el) => { closeSheet(true); markDone(el.dataset.id); };
-ACT.skip = (el) => { closeSheet(true); markDone(el.dataset.id, todayStr(), { skip: 1, time: '' }); };
+ACT.skip = (el) => { closeSheet(true); skipDue(el.dataset.id); };
 ACT['cat-hist'] = (el) => { closeSheet(true); VIEW.hist = el.dataset.id; VIEW.histMax = 60; go('hist'); };
 ACT['course-end'] = async (el) => {
   const cat = DOC.cats[el.dataset.id], today = todayStr();
@@ -2721,12 +2765,12 @@ ACT['course-new'] = (el) => sheetCatEdit(el.dataset.id, null, true);
 
 // перенести ближайший срок
 ACT.move = (el) => {
-  const id = el.dataset.id, today = todayStr();
+  const id = el.dataset.id, today = todayStr(), grid = ((DOC.cats[id] || {}).sch || {}).from === 'plan';
   const quick = [[1, 'Завтра'], [3, 'Через 3 дня'], [7, 'Через неделю'], [14, 'Через 2 недели']];
   openSheet({
     title: 'Перенести',
     form: { date: Core.addDays(today, 1), id },
-    body: (f) => '<p class="lead">Ближайший срок сдвинется, остальные посчитаются от него.</p><div class="chips" style="margin-bottom:14px">'
+    body: (f) => '<p class="lead">' + (grid ? 'Сдвинется только ближайший срок, остальные останутся по графику.' : 'Ближайший срок сдвинется, остальные посчитаются от него.') + '</p><div class="chips" style="margin-bottom:14px">'
       + quick.map(([n, t]) => '<button type="button" class="chip txt" data-a="move-q" data-n="' + n + '"><span>' + t + '</span></button>').join('') + '</div>'
       + '<div class="fgroup"><div class="frow"><label>Или на дату</label>' + fDate('date', f.date, 'min="' + today + '"') + '</div></div>',
     foot: () => '<button type="button" class="btn pri wide" data-a="move-ok">Перенести</button>',
@@ -2736,6 +2780,7 @@ ACT['move-q'] = (el) => { const f = topForm(); closeSheet(true); moveDue(f.id, C
 ACT['move-ok'] = () => {
   const f = topForm();
   if (!Core.isDate(f.date)) { toast('Выберите дату'); return; }
+  if (f.date < todayStr()) { toast('Перенести можно на сегодня или позже'); return; }
   closeSheet(true); moveDue(f.id, f.date);
 };
 
@@ -2769,7 +2814,7 @@ ACT['rec-save'] = () => {
   if (!Core.isDate(f.date)) { toast('Выберите дату'); return; }
   if (f.date > today) { toast('Запись — это то, что уже сделано. Выберите сегодня или день раньше'); return; }
   const rec = { id: f.id, cat: f.cat, date: f.date, time: Core.isTime(f.time) ? f.time : '', what: f.what.trim(), dose: f.dose.trim(), note: f.note.trim() };
-  if (f.slot) rec.slot = f.slot;
+  if (f.slot && f.slot.slice(0, 10) === f.date) rec.slot = f.slot; // перенесли на другой день — это уже не тот приём
   if (f.skip) rec.skip = 1;
   const isNew = f.isNew, name = DOC.cats[f.cat].name;
   closeSheet(true);
@@ -2833,11 +2878,13 @@ function sheetCatEdit(id, preset, restart) {
 ACT['cat-new'] = (el) => sheetCatEdit(null, el.dataset.p !== undefined ? PRESETS[+el.dataset.p] : null);
 ACT['cat-edit'] = (el) => sheetCatEdit(el.dataset.id);
 
+const everyWord = (u, n) => Core.plural(n, u === 'w' ? ['Каждую', 'Каждые', 'Каждые'] : ['Каждый', 'Каждые', 'Каждые']);
+const nextStart = (f, old, n) => Core.nextDue({ sch: { t: 'every', n, unit: f.unit, from: f.from, start: old.sch.start }, nx: old.nx }, IDX.last[f.id]);
 function catEditBody(f) {
   const c = colorVal(f.color) || COLOR.pink, mcol = f.mcSame ? c : colorVal(f.mc) || c, n = Math.max(1, parseInt(f.n, 10) || 1);
   const old = f.isNew ? null : DOC.cats[f.id];
   if (old && old.sch && old.sch.t === 'every' && !f.startTouched && f.mode === 'every') { // дату не трогали — показываем, какой она станет
-    f.start = Core.nextDue({ sch: { t: 'every', n, unit: f.unit, from: f.from, start: old.sch.start }, nx: old.nx }, IDX.last[f.id]);
+    f.start = nextStart(f, old, n);
   }
   let h = '<div class="look"><button type="button" class="badge lg" style="--c:' + c + '" data-a="icon-toggle" aria-label="Выбрать значок">' + icon(f.icon) + '</button>'
     + '<input class="inp" type="text" data-f="name" value="' + esc(f.name) + '" placeholder="Название" maxlength="60" autocomplete="off" autocapitalize="sentences"></div>';
@@ -2855,8 +2902,8 @@ function catEditBody(f) {
     + '<div class="frow"><label>Доза</label>' + fInput('dose', f.dose, 'Например, 1 таблетка', 'maxlength="60"') + '</div></div>';
   h += '<div class="fl">Как часто</div>' + fSeg('mode', f.mode, [['every', 'Регулярно'], ['course', 'Курс'], ['none', 'Когда нужно']]);
   if (f.mode === 'every') {
-    h += '<div class="fgroup"><div class="frow"><label>' + (f.unit === 'w' ? Core.plural(n, ['Каждую', 'Каждые', 'Каждые']) : Core.plural(n, ['Каждый', 'Каждые', 'Каждые'])) + '</label>'
-      + '<input type="number" class="num" data-f="n" data-re value="' + esc(f.n) + '" min="1" max="999" inputmode="numeric" aria-label="Сколько">'
+    h += '<div class="fgroup"><div class="frow"><label>' + everyWord(f.unit, n) + '</label>'
+      + '<input type="number" class="num" data-f="n" value="' + esc(f.n) + '" min="1" max="999" inputmode="numeric" aria-label="Сколько">'
       + '<span class="sel" style="flex:none"><select data-f="unit" data-re aria-label="Единица">' + ['d', 'w', 'm', 'y'].map((u) => '<option value="' + u + '"' + (u === f.unit ? ' selected' : '') + '>' + Core.plural(n, UNIT_WORDS[u]) + '</option>').join('') + '</select></span></div>'
       + '<div class="frow"><label>' + (f.isNew ? 'Первый раз' : 'Ближайший раз') + '</label>' + fDate('start', f.start, 'data-touch="startTouched"') + '</div>'
       + '<div class="frow"><label>Отсчёт</label><span class="sel"><select data-f="from" data-re><option value="done"' + (f.from === 'done' ? ' selected' : '') + '>от дня, когда сделали</option><option value="plan"' + (f.from === 'plan' ? ' selected' : '') + '>строго по календарю</option></select></span></div></div>'
@@ -2882,6 +2929,19 @@ function catEditBody(f) {
     if (f.remOn && !Push.on()) h += '<p class="fhint">Чтобы напоминания приходили, включите их в «Настройках» — на каждом телефоне отдельно.</p>';
   }
   return h;
+}
+// число в «Каждые N…» меняется — обновить слова и дату на месте: полная перерисовка съела бы нажатие на «Сохранить»
+function everyLive(t, f) {
+  const sh = t.closest('.sheet-wrap'), n = Math.max(1, parseInt(f.n, 10) || 1), old = f.isNew ? null : DOC.cats[f.id];
+  const row = t.closest('.frow'), sel = sh && $('select[data-f="unit"]', sh), inp = sh && $('input[data-f="start"]', sh);
+  if (!row || !sel || !inp) return;
+  $('label', row).textContent = everyWord(f.unit, n);
+  for (const o of sel.options) o.textContent = Core.plural(n, UNIT_WORDS[o.value]);
+  if (old && old.sch && old.sch.t === 'every' && !f.startTouched) {
+    f.start = nextStart(f, old, n);
+    inp.value = f.start || '';
+    inp.previousSibling.textContent = dtLabel('date', f.start) || inp.dataset.ph;
+  }
 }
 ACT['icon-toggle'] = () => { const f = topForm(); f.pick = !f.pick; sheetRender(); };
 ACT['set-icon'] = (el) => { const f = topForm(); if (!f.mk || f.mk === MARK_BY_ICON[f.icon]) f.mk = ''; /* значок календаря шёл за большим — пусть идёт и дальше */ f.icon = el.dataset.v; f.pick = false; sheetRender(); $('.sheet-b', SHEETS[SHEETS.length - 1].el).scrollTop = 0; };
@@ -3107,9 +3167,8 @@ setBadge();
 Splash.ready();
 
 // ---------- обмен с сервером и смена дня ----------
-let lastDay = todayStr(); // какой день был, когда экран рисовали
 function wake() {
-  if (todayStr() !== lastDay) { lastDay = todayStr(); if (!SHEETS.length) render(); setBadge(); }
+  if (started() && todayStr() !== DRAWN) { if (!SHEETS.length && !SLIDING) render(); setBadge(); } // открыто окно — перерисует closeSheet
   Sync.run();
 }
 setTimeout(() => { Sync.run(); Push.refresh(); }, 400);
