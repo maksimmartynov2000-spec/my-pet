@@ -3,6 +3,7 @@
 
 src/page.html — каркас страницы с метками:
   /*@CSS@*/  — src/style.css
+  /*@SPLASH@*/ — src/splash/*.js по алфавиту: сцена заставки, в своей отдельной области (window.SplashScene)
   /*@JS@*/   — src/js/*.js по алфавиту, всё в одной общей области
 
 Заодно пишет server/core.js — то же ядро расписаний (src/js/10-core.js) для сервера,
@@ -33,14 +34,17 @@ def main() -> int:
     css = read(SRC / 'style.css')
     parts = ['/* ===== ' + p.relative_to(SRC).as_posix() + ' ===== */\n' + read(p) for p in sorted((SRC / 'js').glob('*.js'))]
     js = '\n'.join(parts)
-    if '</script' in js.lower():
+    splash = ('if (!document.documentElement.classList.contains("nosplash")) try { window.SplashScene = (() => {\n\'use strict\';\n'
+              + '\n'.join('/* ===== ' + p.relative_to(SRC).as_posix() + ' ===== */\n' + read(p) for p in sorted((SRC / 'splash').glob('*.js')))
+              + '})(); } catch (e) { document.documentElement.classList.add("nosplash"); } // не нарисовалась — приложение открывается без заставки')
+    if '</script' in (js + splash).lower():
         print('В скрипте есть «</script» — так страницу собирать нельзя')
         return 2
-    for mark in ('/*@CSS@*/', '/*@JS@*/'):
+    for mark in ('/*@CSS@*/', '/*@SPLASH@*/', '/*@JS@*/'):
         if page.count(mark) != 1:
             print(f'В src/page.html должна быть ровно одна метка {mark}')
             return 2
-    out = page.replace('/*@CSS@*/', css.rstrip()).replace('/*@JS@*/', js.rstrip())
+    out = page.replace('/*@CSS@*/', css.rstrip()).replace('/*@SPLASH@*/', splash).replace('/*@JS@*/', js.rstrip())
 
     core = read(SRC / 'js' / '10-core.js')
     (ROOT / 'server' / 'core.js').write_text(

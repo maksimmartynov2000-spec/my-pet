@@ -497,87 +497,27 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
   .hero { gap: 12px; padding: 16px 14px; }
 }
 
-/* ---------- заставка ---------- */
-#splash { position: fixed; inset: 0; z-index: 1000; background: #16120F; overflow: hidden; transition: opacity .45s ease; --S: clamp(96px, 27vmin, 184px); touch-action: none; -webkit-user-select: none; user-select: none; }
+/* ---------- заставка (сцена — src/splash/) ---------- */
+#splash { position: fixed; inset: 0; z-index: 1000; background: #16120F; overflow: hidden; transition: opacity .45s ease; touch-action: none; -webkit-user-select: none; user-select: none; }
 #splash.out { opacity: 0; pointer-events: none; }
 .nosplash #splash { display: none; }
-.sp-glow { position: absolute; border-radius: 50%; filter: blur(70px); opacity: 0; }
-.sp-g1 { width: 72vmin; height: 72vmin; left: -22vmin; top: -14vmin; background: #FF9A52; }
-.sp-g2 { width: 78vmin; height: 78vmin; right: -26vmin; bottom: -18vmin; background: #C9884F; }
-.sp-mid { position: absolute; left: 0; right: 0; top: 43%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 20px; }
-.sp-mark { width: var(--S); height: var(--S); position: relative; margin-bottom: clamp(14px, 3.2vh, 26px); }
-.sp-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.sp-ring circle { fill: none; stroke-width: 3; }
-.sp-dash { stroke: #FFB27A; stroke-dasharray: 2 9; stroke-linecap: round; opacity: 0; transform-origin: 60px 60px; }
-.sp-solid { stroke: url(#spg); opacity: 0; }
-.sp-ripple { position: absolute; inset: 0; border-radius: 50%; border: 2px solid #FFC08F; opacity: 0; }
-.sp-print { position: absolute; left: 21%; top: 21%; width: 58%; height: 58%; opacity: 0; }
-.sp-title { font-size: clamp(36px, 10.500vmin, 76px); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; color: #FBF5EE; white-space: nowrap; opacity: 0; }
-.sp-sub { font-size: clamp(15px, 4.400vmin, 26px); color: #DED2C4; margin-top: 8px; white-space: nowrap; opacity: 0; }
-.sp-bar { width: clamp(160px, 44vmin, 300px); height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .12); margin-top: clamp(16px, 3vh, 26px); overflow: hidden; opacity: 0; }
-.sp-bar i { display: block; height: 100%; border-radius: 2px; background: linear-gradient(90deg, #FFD173, #FF8A4C); transform-origin: 0 50%; transform: scaleX(0); }
-.sp-hint { font-size: clamp(16px, 2.600vmin, 21px); font-weight: 600; color: #FBF5EE; margin-top: 14px; opacity: 0; transition: opacity .6s ease; }
-#splash.can .sp-hint { opacity: .92; }
-.sp-paw { position: absolute; left: 50%; top: 0; width: var(--W, 150px); height: calc(var(--W, 150px) * 300 / 220); margin-left: calc(var(--W, 150px) / -2); transform: translateY(var(--tap, 30vh)); will-change: transform; }
-.sp-paw-in { width: 100%; height: 100%; transform-origin: 50% 36%; opacity: 0; will-change: transform, opacity; }
-.sp-paw svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 8px 22px rgba(0, 0, 0, .38)); }
-.sp-lit { opacity: 0; }
-
-#splash.run .sp-glow { animation: sp-glow 1.6s ease .1s both; }
-#splash.run .sp-dash { animation: sp-dash-in .8s ease .7s both, sp-off .3s ease 3.300s forwards; }
-#splash.run .sp-solid { animation: sp-on .4s ease 3.300s both; }
-#splash.run .sp-print { animation: sp-print .55s cubic-bezier(.2, 1.5, .4, 1) 3.300s both; }
-#splash.run .sp-ripple { animation: sp-ripple 1s ease-out 3.350s both; }
-#splash.run .sp-title { animation: sp-up .7s ease 4.700s both; }
-#splash.run .sp-sub { animation: sp-up .7s ease 5.100s both; }
-#splash.run .sp-bar { animation: sp-on .6s ease 1s both; }
-#splash.run .sp-bar i { animation: sp-fill 9.200s linear .6s both; }
-#splash.run .sp-paw { animation: sp-paw 10s linear both; }
-#splash.run .sp-paw-in { animation: sp-press 10s linear both; }
-#splash.run .sp-lit { animation: sp-lit 10s linear both; }
-@keyframes sp-glow { from { opacity: 0; } to { opacity: .2; } }
-@keyframes sp-on { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sp-off { from { opacity: 1; } to { opacity: 0; } }
-@keyframes sp-dash-in { from { opacity: 0; transform: scale(.82) rotate(-30deg); } to { opacity: 1; transform: none; } }
-@keyframes sp-print { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
-@keyframes sp-ripple { 0% { opacity: .7; transform: scale(.9); } 100% { opacity: 0; transform: scale(2.100); } }
-@keyframes sp-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-@keyframes sp-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-/* лапка, как кошка лапой по стеклу: подходит из глубины → касается кружка, ещё раз (остаётся след) →
-   соскальзывает вниз и выглядывает из-под края экрана → машет */
-@keyframes sp-paw {
-  0%, 37% { transform: translateY(var(--tap)); animation-timing-function: cubic-bezier(.45, 0, .25, 1); }
-  47.500% { transform: translateY(calc(var(--rest) + 10px)); animation-timing-function: ease-out; }
-  51%, 100% { transform: translateY(var(--rest)); }
-}
-@keyframes sp-press {
-  0%, 10% { opacity: 0; transform: translate(16%, 30%) scale(.3) rotate(-18deg); animation-timing-function: cubic-bezier(.4, 0, .9, .6); }
-  23.500% { opacity: 1; transform: translate(2%, 4%) scale(.9) rotate(-5deg); animation-timing-function: cubic-bezier(.3, .4, .6, 1); }
-  26.500% { opacity: 1; transform: none; animation-timing-function: ease-out; }
-  28.500%, 30.500% { opacity: 1; transform: scale(.93); animation-timing-function: cubic-bezier(.6, 0, .9, .5); }
-  32.500% { opacity: 1; transform: scale(1.03, .975); }
-  36% { opacity: 1; transform: scale(1.03, .975); animation-timing-function: ease-out; }
-  38%, 68% { opacity: 1; transform: none; }
-  71% { opacity: 1; transform: rotate(-6deg); }
-  74% { opacity: 1; transform: rotate(6deg); }
-  77% { opacity: 1; transform: rotate(-3deg); }
-  80%, 100% { opacity: 1; transform: none; }
-}
-/* подушечки светлеют, когда прижаты к стеклу */
-@keyframes sp-lit {
-  0%, 25.500% { opacity: 0; }
-  26.500% { opacity: .55; }
-  28.500%, 31.500% { opacity: 0; }
-  32.500%, 36% { opacity: .9; }
-  41%, 100% { opacity: 0; }
-}
-/* «Уменьшение движения» и готовый кадр: сразу последняя картинка */
-#splash.still .sp-glow { opacity: .2; }
-#splash.still .sp-solid, #splash.still .sp-print, #splash.still .sp-title, #splash.still .sp-sub, #splash.still .sp-bar { opacity: 1; }
-#splash.still .sp-bar i { transform: none; }
-#splash.still .sp-paw { transform: translateY(var(--rest)); }
-#splash.still .sp-paw-in { opacity: 1; }
-#splash.still, #splash.still .sp-hint { transition: none; }
+#splash.still { transition: none; }
+#splash:not(.can) .sp-hint { visibility: hidden; } /* появляется, только когда касание уже работает */
+#splash canvas{position:absolute;left:0;top:0;display:block}
+#splash .sp-bg,#splash .sp-full{width:100%;height:100%}
+.sp-cam{position:absolute;inset:0}
+.sp-lay{position:absolute;left:0;top:0;transform-origin:0 0}
+.sp-win{position:absolute;overflow:hidden}
+.sp-cap{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;color:#FBF5EE;text-align:center}
+.sp-sub{font-weight:600;letter-spacing:.012em;white-space:nowrap;text-shadow:0 1px 2px rgba(20,8,2,.85),0 0 10px rgba(20,8,2,.55)}
+.sp-hint{font-weight:600;color:#FFE3BF;white-space:nowrap;text-shadow:0 1px 2px rgba(20,8,2,.85),0 0 10px rgba(20,8,2,.55)}
+.sp-hint span{display:inline-block}
+.sp-bar{position:relative;height:20px}
+.sp-bar>i{position:absolute;left:0;right:0;top:9px;height:2.5px;border-radius:2px;background:rgba(22,9,3,.55);box-shadow:0 1px 0 rgba(255,226,190,.18)}
+.sp-run{position:absolute;inset:0;overflow:hidden}
+.sp-in{position:absolute;inset:0}
+.sp-mini{position:absolute}
+.sp-mote{position:absolute;left:0;top:0;border-radius:50%;background:#FFE3B4;opacity:0}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }

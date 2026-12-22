@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-22·309e5d10">
-<meta name="app-version" content="11">
+<meta name="app-build" content="2026-12-22·7600cd46">
+<meta name="app-version" content="12">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#16120F">
@@ -522,87 +522,27 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
   .hero { gap: 12px; padding: 16px 14px; }
 }
 
-/* ---------- заставка ---------- */
-#splash { position: fixed; inset: 0; z-index: 1000; background: #16120F; overflow: hidden; transition: opacity .45s ease; --S: clamp(96px, 27vmin, 184px); touch-action: none; -webkit-user-select: none; user-select: none; }
+/* ---------- заставка (сцена — src/splash/) ---------- */
+#splash { position: fixed; inset: 0; z-index: 1000; background: #16120F; overflow: hidden; transition: opacity .45s ease; touch-action: none; -webkit-user-select: none; user-select: none; }
 #splash.out { opacity: 0; pointer-events: none; }
 .nosplash #splash { display: none; }
-.sp-glow { position: absolute; border-radius: 50%; filter: blur(70px); opacity: 0; }
-.sp-g1 { width: 72vmin; height: 72vmin; left: -22vmin; top: -14vmin; background: #FF9A52; }
-.sp-g2 { width: 78vmin; height: 78vmin; right: -26vmin; bottom: -18vmin; background: #C9884F; }
-.sp-mid { position: absolute; left: 0; right: 0; top: 43%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 20px; }
-.sp-mark { width: var(--S); height: var(--S); position: relative; margin-bottom: clamp(14px, 3.2vh, 26px); }
-.sp-ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.sp-ring circle { fill: none; stroke-width: 3; }
-.sp-dash { stroke: #FFB27A; stroke-dasharray: 2 9; stroke-linecap: round; opacity: 0; transform-origin: 60px 60px; }
-.sp-solid { stroke: url(#spg); opacity: 0; }
-.sp-ripple { position: absolute; inset: 0; border-radius: 50%; border: 2px solid #FFC08F; opacity: 0; }
-.sp-print { position: absolute; left: 21%; top: 21%; width: 58%; height: 58%; opacity: 0; }
-.sp-title { font-size: clamp(36px, 10.500vmin, 76px); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; color: #FBF5EE; white-space: nowrap; opacity: 0; }
-.sp-sub { font-size: clamp(15px, 4.400vmin, 26px); color: #DED2C4; margin-top: 8px; white-space: nowrap; opacity: 0; }
-.sp-bar { width: clamp(160px, 44vmin, 300px); height: 4px; border-radius: 2px; background: rgba(255, 255, 255, .12); margin-top: clamp(16px, 3vh, 26px); overflow: hidden; opacity: 0; }
-.sp-bar i { display: block; height: 100%; border-radius: 2px; background: linear-gradient(90deg, #FFD173, #FF8A4C); transform-origin: 0 50%; transform: scaleX(0); }
-.sp-hint { font-size: clamp(16px, 2.600vmin, 21px); font-weight: 600; color: #FBF5EE; margin-top: 14px; opacity: 0; transition: opacity .6s ease; }
-#splash.can .sp-hint { opacity: .92; }
-.sp-paw { position: absolute; left: 50%; top: 0; width: var(--W, 150px); height: calc(var(--W, 150px) * 300 / 220); margin-left: calc(var(--W, 150px) / -2); transform: translateY(var(--tap, 30vh)); will-change: transform; }
-.sp-paw-in { width: 100%; height: 100%; transform-origin: 50% 36%; opacity: 0; will-change: transform, opacity; }
-.sp-paw svg { width: 100%; height: 100%; display: block; overflow: visible; filter: drop-shadow(0 8px 22px rgba(0, 0, 0, .38)); }
-.sp-lit { opacity: 0; }
-
-#splash.run .sp-glow { animation: sp-glow 1.6s ease .1s both; }
-#splash.run .sp-dash { animation: sp-dash-in .8s ease .7s both, sp-off .3s ease 3.300s forwards; }
-#splash.run .sp-solid { animation: sp-on .4s ease 3.300s both; }
-#splash.run .sp-print { animation: sp-print .55s cubic-bezier(.2, 1.5, .4, 1) 3.300s both; }
-#splash.run .sp-ripple { animation: sp-ripple 1s ease-out 3.350s both; }
-#splash.run .sp-title { animation: sp-up .7s ease 4.700s both; }
-#splash.run .sp-sub { animation: sp-up .7s ease 5.100s both; }
-#splash.run .sp-bar { animation: sp-on .6s ease 1s both; }
-#splash.run .sp-bar i { animation: sp-fill 9.200s linear .6s both; }
-#splash.run .sp-paw { animation: sp-paw 10s linear both; }
-#splash.run .sp-paw-in { animation: sp-press 10s linear both; }
-#splash.run .sp-lit { animation: sp-lit 10s linear both; }
-@keyframes sp-glow { from { opacity: 0; } to { opacity: .2; } }
-@keyframes sp-on { from { opacity: 0; } to { opacity: 1; } }
-@keyframes sp-off { from { opacity: 1; } to { opacity: 0; } }
-@keyframes sp-dash-in { from { opacity: 0; transform: scale(.82) rotate(-30deg); } to { opacity: 1; transform: none; } }
-@keyframes sp-print { from { opacity: 0; transform: scale(.4); } to { opacity: 1; transform: none; } }
-@keyframes sp-ripple { 0% { opacity: .7; transform: scale(.9); } 100% { opacity: 0; transform: scale(2.100); } }
-@keyframes sp-up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
-@keyframes sp-fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
-/* лапка, как кошка лапой по стеклу: подходит из глубины → касается кружка, ещё раз (остаётся след) →
-   соскальзывает вниз и выглядывает из-под края экрана → машет */
-@keyframes sp-paw {
-  0%, 37% { transform: translateY(var(--tap)); animation-timing-function: cubic-bezier(.45, 0, .25, 1); }
-  47.500% { transform: translateY(calc(var(--rest) + 10px)); animation-timing-function: ease-out; }
-  51%, 100% { transform: translateY(var(--rest)); }
-}
-@keyframes sp-press {
-  0%, 10% { opacity: 0; transform: translate(16%, 30%) scale(.3) rotate(-18deg); animation-timing-function: cubic-bezier(.4, 0, .9, .6); }
-  23.500% { opacity: 1; transform: translate(2%, 4%) scale(.9) rotate(-5deg); animation-timing-function: cubic-bezier(.3, .4, .6, 1); }
-  26.500% { opacity: 1; transform: none; animation-timing-function: ease-out; }
-  28.500%, 30.500% { opacity: 1; transform: scale(.93); animation-timing-function: cubic-bezier(.6, 0, .9, .5); }
-  32.500% { opacity: 1; transform: scale(1.03, .975); }
-  36% { opacity: 1; transform: scale(1.03, .975); animation-timing-function: ease-out; }
-  38%, 68% { opacity: 1; transform: none; }
-  71% { opacity: 1; transform: rotate(-6deg); }
-  74% { opacity: 1; transform: rotate(6deg); }
-  77% { opacity: 1; transform: rotate(-3deg); }
-  80%, 100% { opacity: 1; transform: none; }
-}
-/* подушечки светлеют, когда прижаты к стеклу */
-@keyframes sp-lit {
-  0%, 25.500% { opacity: 0; }
-  26.500% { opacity: .55; }
-  28.500%, 31.500% { opacity: 0; }
-  32.500%, 36% { opacity: .9; }
-  41%, 100% { opacity: 0; }
-}
-/* «Уменьшение движения» и готовый кадр: сразу последняя картинка */
-#splash.still .sp-glow { opacity: .2; }
-#splash.still .sp-solid, #splash.still .sp-print, #splash.still .sp-title, #splash.still .sp-sub, #splash.still .sp-bar { opacity: 1; }
-#splash.still .sp-bar i { transform: none; }
-#splash.still .sp-paw { transform: translateY(var(--rest)); }
-#splash.still .sp-paw-in { opacity: 1; }
-#splash.still, #splash.still .sp-hint { transition: none; }
+#splash.still { transition: none; }
+#splash:not(.can) .sp-hint { visibility: hidden; } /* появляется, только когда касание уже работает */
+#splash canvas{position:absolute;left:0;top:0;display:block}
+#splash .sp-bg,#splash .sp-full{width:100%;height:100%}
+.sp-cam{position:absolute;inset:0}
+.sp-lay{position:absolute;left:0;top:0;transform-origin:0 0}
+.sp-win{position:absolute;overflow:hidden}
+.sp-cap{position:absolute;left:0;right:0;display:flex;flex-direction:column;align-items:center;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,sans-serif;color:#FBF5EE;text-align:center}
+.sp-sub{font-weight:600;letter-spacing:.012em;white-space:nowrap;text-shadow:0 1px 2px rgba(20,8,2,.85),0 0 10px rgba(20,8,2,.55)}
+.sp-hint{font-weight:600;color:#FFE3BF;white-space:nowrap;text-shadow:0 1px 2px rgba(20,8,2,.85),0 0 10px rgba(20,8,2,.55)}
+.sp-hint span{display:inline-block}
+.sp-bar{position:relative;height:20px}
+.sp-bar>i{position:absolute;left:0;right:0;top:9px;height:2.5px;border-radius:2px;background:rgba(22,9,3,.55);box-shadow:0 1px 0 rgba(255,226,190,.18)}
+.sp-run{position:absolute;inset:0;overflow:hidden}
+.sp-in{position:absolute;inset:0}
+.sp-mini{position:absolute}
+.sp-mote{position:absolute;left:0;top:0;border-radius:50%;background:#FFE3B4;opacity:0}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
@@ -610,64 +550,583 @@ html.lock #toast { bottom: calc(max(12px, var(--sb)) + 12px); }
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true">
-  <div class="sp-glow sp-g1"></div><div class="sp-glow sp-g2"></div>
-  <div class="sp-mid">
-    <div class="sp-mark">
-      <svg class="sp-ring" viewBox="0 0 120 120"><circle class="sp-dash" cx="60" cy="60" r="52"/><circle class="sp-solid" cx="60" cy="60" r="52"/></svg>
-      <div class="sp-ripple"></div>
-      <svg class="sp-print" viewBox="0 0 64 64">
-        <defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD173"/><stop offset="1" stop-color="#FF8A4C"/></linearGradient></defs>
-        <g fill="url(#spg)"><path d="M32 30c7.600 0 14 6.400 14 13.500 0 4.800-3.700 7.900-8.300 7.900-2.500 0-3.900-1.100-5.700-1.100s-3.200 1.100-5.700 1.100c-4.600 0-8.300-3.100-8.300-7.900C18 36.400 24.400 30 32 30z"/><ellipse cx="14.500" cy="27" rx="4.600" ry="5.800" transform="rotate(-22 14.500 27)"/><ellipse cx="25" cy="16.500" rx="4.900" ry="6.300" transform="rotate(-8 25 16.500)"/><ellipse cx="39" cy="16.500" rx="4.900" ry="6.300" transform="rotate(8 39 16.500)"/><ellipse cx="49.500" cy="27" rx="4.600" ry="5.800" transform="rotate(22 49.500 27)"/></g>
-      </svg>
-    </div>
-    <div class="sp-title">Buskoved</div>
-    <div class="sp-sub">Календарь заботы о питомце</div>
-    <div class="sp-bar"><i></i></div>
-    <div class="sp-hint">Коснитесь, чтобы начать</div>
-  </div>
-  <div class="sp-paw">
-    <div class="sp-paw-in">
-      <svg viewBox="0 0 220 300">
-        <defs>
-          <linearGradient id="spf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E9873A"/><stop offset=".45" stop-color="#F7A65A"/><stop offset="1" stop-color="#E07B2F"/></linearGradient>
-          <radialGradient id="spt" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#FFC27F"/><stop offset=".6" stop-color="#F7A65A"/><stop offset="1" stop-color="#E5822F"/></radialGradient>
-          <linearGradient id="spb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFCDBE"/><stop offset="1" stop-color="#F2967F"/></linearGradient>
-          <linearGradient id="spl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3EC"/><stop offset="1" stop-color="#FFC7B6"/></linearGradient>
-          <linearGradient id="spw" gradientUnits="userSpaceOnUse" x1="0" y1="160" x2="0" y2="296"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-          <mask id="spm" maskUnits="userSpaceOnUse" x="0" y="0" width="220" height="300"><rect x="0" y="120" width="220" height="180" fill="url(#spw)"/></mask>
-        </defs>
-        <g mask="url(#spm)">
-          <path d="M60 140c-4 50-6 100-6 160h112c0-60-2-110-6-160z" fill="url(#spf)"/>
-          <g fill="none" stroke="#C9661F" stroke-width="9" stroke-linecap="round" opacity=".5"><path d="M58 222c20 11 40 11 56 2"/><path d="M164 254c-18 11-38 11-52 3"/></g>
-        </g>
-        <g fill="url(#spt)">
-          <ellipse cx="110" cy="128" rx="80" ry="68"/>
-          <ellipse cx="36" cy="94" rx="26" ry="32" transform="rotate(-28 36 94)"/>
-          <ellipse cx="79" cy="46" rx="28" ry="37" transform="rotate(-9 79 46)"/>
-          <ellipse cx="141" cy="46" rx="28" ry="37" transform="rotate(9 141 46)"/>
-          <ellipse cx="184" cy="94" rx="26" ry="32" transform="rotate(28 184 94)"/>
-          <path d="M110 82c44 0 80 28 80 66 0 32-28 52-80 52s-80-20-80-52c0-38 36-66 80-66z"/>
-        </g>
-        <g fill="url(#spb)">
-          <ellipse cx="37" cy="90" rx="13" ry="17" transform="rotate(-28 37 90)"/>
-          <ellipse cx="79" cy="43" rx="14" ry="19" transform="rotate(-9 79 43)"/>
-          <ellipse cx="141" cy="43" rx="14" ry="19" transform="rotate(9 141 43)"/>
-          <ellipse cx="183" cy="90" rx="13" ry="17" transform="rotate(28 183 90)"/>
-          <path d="M110 104c24 0 44 18 44 39 0 15-11 24-25 24-8 0-12-3.500-19-3.500S99 167 91 167c-14 0-25-9-25-24 0-21 20-39 44-39z"/>
-        </g>
-        <g class="sp-lit" fill="url(#spl)">
-          <ellipse cx="37" cy="90" rx="14" ry="18" transform="rotate(-28 37 90)"/>
-          <ellipse cx="79" cy="43" rx="15" ry="20" transform="rotate(-9 79 43)"/>
-          <ellipse cx="141" cy="43" rx="15" ry="20" transform="rotate(9 141 43)"/>
-          <ellipse cx="183" cy="90" rx="14" ry="18" transform="rotate(28 183 90)"/>
-          <path d="M110 102c25 0 46 18.500 46 40 0 16-11.500 25.500-26 25.500-8.500 0-12.500-3.500-20-3.500s-11.500 3.500-20 3.500c-14.500 0-26-9.500-26-25.500 0-21.500 21-40 46-40z"/>
-        </g>
-        <g fill="#fff" opacity=".35"><ellipse cx="73" cy="34" rx="5" ry="7" transform="rotate(-12 73 34)"/><ellipse cx="135" cy="34" rx="5" ry="7" transform="rotate(4 135 34)"/><ellipse cx="96" cy="120" rx="9" ry="6" transform="rotate(-24 96 120)"/></g>
-      </svg>
-    </div>
-  </div>
-</div>
+<div id="splash" aria-hidden="true"></div>
+<script>
+if (!document.documentElement.classList.contains("nosplash")) try { window.SplashScene = (() => {
+'use strict';
+/* ===== splash/00-util.js ===== */
+const TAU = Math.PI * 2, clamp = (v, a, b) => v < a ? a : v > b ? b : v, lerp = (a, b, t) => a + (b - a) * t;
+const ss = (a, b, v) => { v = clamp((v - a) / (b - a), 0, 1); return v * v * (3 - 2 * v); };
+function rng(s) { return () => { s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const NT = (() => { const r = rng(7), a = new Float32Array(65536); for (let i = 0; i < 65536; i++) a[i] = r(); return a; })();
+function noise(x, y) { // гладкий шум 0…1
+  const xi = Math.floor(x), yi = Math.floor(y); let fx = x - xi, fy = y - yi; fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+  const a = xi & 255, b = (xi + 1) & 255, c = (yi & 255) << 8, d = ((yi + 1) & 255) << 8;
+  const p = NT[c + a], q = NT[c + b], r = NT[d + a], s = NT[d + b];
+  return p + (q - p) * fx + (r - p) * fy + (p - q - r + s) * fx * fy;
+}
+function canvas(w, h, k) { const c = document.createElement('canvas'); c.width = Math.max(1, Math.ceil(w * k)); c.height = Math.max(1, Math.ceil(h * k)); c.style.width = w + 'px'; c.style.height = h + 'px'; const x = c.getContext('2d'); x.scale(k, k); return [c, x]; }
+const rgb = (c, a) => a == null ? `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})` : `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+const norm = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
+const soft = v => v > 200 ? 200 + 55 * (1 - Math.exp((200 - v) / 60)) : v; // мягкий пересвет
+
+/* ===== splash/10-word.js ===== */
+// Слово одной ниткой: опорные точки рукописных букв (низ строки y=0, вверх — минус)
+const WORD = [
+  // B: снизу вверх по стойке, верхний и нижний полукруг, петелька у низа и выход вправо
+  [7,-3],[9,-30],[13,-62],[19,-92],[34,-106],[54,-104],[64,-90],[58,-70],[42,-59],[31,-56],[36,-60.5],[54,-55],[69,-38],[68,-16],[50,0],[30,1],[18,-7],[24,-16],[42,-11],[66,2],[84,-7],
+  // u
+  [94,-28],[99,-49],[98,-30],[98,-11],[108,0],[122,-8],[131,-28],[135,-49],[133,-28],[134,-10],[143,-1],[155,-10],
+  // s
+  [169,-34],[178,-56],[183,-46],[192,-31],[195,-14],[185,0],[170,-2],[166,-9],[176,-8],[196,-1],[211,-12],
+  // k
+  [226,-46],[238,-86],[240,-108],[231,-108],[226,-84],[224,-44],[223,-2],[226,-22],[238,-44],[253,-48],[257,-36],[246,-26],[233,-24],[246,-19],[255,-5],[268,0],[281,-12],
+  // o
+  [292,-34],[308,-50],[296,-48],[285,-32],[286,-9],[302,1],[318,-9],[322,-31],[312,-48],[306,-45],[318,-38],[334,-42],
+  // v
+  [343,-50],[349,-36],[356,-14],[362,0],[368,-14],[376,-36],[381,-50],[388,-46],[392,-34],
+  // e
+  [399,-24],[414,-29],[424,-42],[416,-52],[403,-42],[400,-20],[410,-2],[426,-2],[440,-14],
+  // d
+  [454,-38],[474,-48],[484,-45],[468,-50],[451,-40],[446,-20],[454,-2],[470,-3],[482,-20],[490,-56],[496,-104],[493,-60],[490,-20],[495,-4],[506,1],
+];
+function spline(pts, step) { // центростремительный Catmull–Rom → ломаная с шагом step
+  const P = [pts[0].map((v, i) => 2 * v - pts[1][i]), ...pts, pts[pts.length - 1].map((v, i) => 2 * v - pts[pts.length - 2][i])], out = [];
+  const d = (a, b) => Math.max(1e-3, Math.sqrt(Math.hypot(a[0] - b[0], a[1] - b[1])));
+  for (let i = 1; i < P.length - 2; i++) {
+    const [a, b, c, e] = [P[i - 1], P[i], P[i + 1], P[i + 2]], t1 = d(a, b), t2 = t1 + d(b, c), t3 = t2 + d(c, e);
+    for (let k = 0; k < 14; k++) {
+      const t = t1 + (t2 - t1) * k / 14, q = [0, 1].map(j => {
+        const A1 = a[j] * (t1 - t) / t1 + b[j] * t / t1, A2 = b[j] * (t2 - t) / (t2 - t1) + c[j] * (t - t1) / (t2 - t1), A3 = c[j] * (t3 - t) / (t3 - t2) + e[j] * (t - t2) / (t3 - t2);
+        const B1 = A1 * (t2 - t) / t2 + A2 * t / t2, B2 = A2 * (t3 - t) / (t3 - t1) + A3 * (t - t1) / (t3 - t1);
+        return B1 * (t2 - t) / (t2 - t1) + B2 * (t - t1) / (t2 - t1);
+      });
+      out.push(q);
+    }
+  }
+  out.push(pts[pts.length - 1].slice());
+  const res = [out[0]]; let acc = 0; // равный шаг по длине
+  for (let i = 1; i < out.length; i++) {
+    let a = out[i - 1], b = out[i], L = Math.hypot(b[0] - a[0], b[1] - a[1]), pos = 0;
+    while (acc + (L - pos) >= step) { pos += step - acc; acc = 0; res.push([a[0] + (b[0] - a[0]) * pos / L, a[1] + (b[1] - a[1]) * pos / L]); }
+    acc += L - pos;
+  }
+  return res;
+}
+
+/* ===== splash/20-light.js ===== */
+// Свет: amb — рассеянный, win — солнечное (лунное) окно на полу, lamp — лампа; key/fill/rim — как освещены лапка, клубок и нитка
+const LIGHTS = {
+  morning: {
+    amb: [.47, .38, .42], win: [.86, .56, .28], soft: 8, wx: [1, .10], wy: [.78, 1], wo: [-1.12, -1.02], pw: 138, ph: 168, cols: 2, rows: 5, gap: 15, lamp: null, vig: .24,
+    dir: [-.78, -.30, .55], key: [1.12, .84, .60], fill: [.40, .33, .40], rim: [1.25, .80, .45], rimDir: [-.95, .3], sh: [17, 9], shA: .46, shB: 7, shC: [40, 14, 24], leaf: .5,
+  },
+  day: {
+    amb: [.66, .61, .57], win: [.66, .60, .46], soft: 4.5, wx: [1, -.05], wy: [.16, 1], wo: [-.50, -1.0], pw: 146, ph: 172, cols: 2, rows: 4, gap: 15, lamp: null, vig: .22,
+    dir: [.10, -.62, .78], key: [1.02, .93, .80], fill: [.45, .41, .40], rim: [.9, .85, .7], rimDir: [0, -1], sh: [3, 9], shA: .5, shB: 4, shC: [34, 18, 10], leaf: .62,
+  },
+  night: {
+    amb: [.19, .18, .25], win: [.15, .24, .44], soft: 8, wx: [1, -.18], wy: [.42, 1], wo: [-.80, -.10], pw: 120, ph: 170, cols: 2, rows: 3, gap: 14, lamp: [.12, -.02], lampC: [1.14, .86, .56], lampR: 325, vig: .30,
+    dir: [.55, -.55, .62], key: [1.16, .90, .64], fill: [.32, .27, .33], rim: [.40, .56, .95], rimDir: [-.9, .25], sh: [-9, 13], shA: .6, shB: 8, shC: [8, 4, 8], leaf: .3,
+  },
+};
+function pickLight() {
+  const q = (location.search.match(/[?&]light=(morning|day|night)/) || [])[1];
+  if (q) return q;
+  const h = new Date().getHours();
+  return h >= 5 && h < 11 ? 'morning' : h >= 11 && h < 18 ? 'day' : 'night';
+}
+
+/* ===== splash/30-floor.js ===== */
+// Пол и вязаный плед: считается по точкам один раз при запуске (свет сразу в цвете, лёгкое зерно вместо колец)
+function winTest(S, L) { // окно: наклонные стёкла с переплётом → функция (x, y) → 0…1
+  const { U, cx, cy, wide } = S, [ax, ay] = L.wx, [ex, ey] = L.wy, D = ax * ey - ay * ex, gx = L.pw + L.gap, gy = L.ph + L.gap, w = L.cols * gx, h = L.rows * gy, per = w + 95, ox = L.wo[0] * 393, oy = L.wo[1] * 393, sf = L.soft, pw = L.pw, ph = L.ph, W1 = w - L.gap, H1 = h - L.gap;
+  const st = (e, v) => { v = (v + e) / (2 * e); return v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v); };
+  return (x, y) => {
+    const X = (x - cx) / U - ox, Y = (y - cy) / U - oy, b = (Y * ax - X * ay) / D; if (b < -20 || b > h + 20) return 0;
+    let a = (X * ey - Y * ex) / D; if (wide) { const i = Math.floor((a + 47) / per); if (i < -1 || i > 1) return 0; a -= i * per; } if (a < -20 || a > w + 20) return 0;
+    const e = sf * (1 + (b < 0 ? 0 : b / h) * .8), fa = a - Math.floor(a / gx) * gx, fb = b - Math.floor(b / gy) * gy;
+    return st(e, fa) * st(e, pw - fa) * st(e, fb) * st(e, ph - fb) * st(6, a) * st(6, W1 - a) * st(6, b) * st(6, H1 - b);
+  };
+}
+function plaidEdge(S, x) { return S.plaidY + (x - S.cx) * S.plaidK + (noise(x / S.U * .02 + 9, 3) - .5) * 9 * S.U; }
+function paintFloor(S, L) {
+  const { W, H, U, cx, cy } = S, k = clamp(Math.sqrt(560000 / (W * H)), .72, 1.6), w = Math.ceil(W * k), h = Math.ceil(H * k);
+  const c = document.createElement('canvas'); c.width = w; c.height = h; c.className = 'sp-bg';
+  const x2 = c.getContext('2d'), im = x2.createImageData(w, h), D = im.data, r = rng(3);
+  const A = 1.30, ca = Math.cos(A), sa = Math.sin(A), pwid = 82, plen = 560, ik = 1 / (k * U);
+  const lx = L.lamp ? cx + L.lamp[0] * 393 * U : 0, ly = L.lamp ? S.wordY + L.lamp[1] * 393 * U : 0;
+  const pa = Math.atan(S.plaidK), pc = Math.cos(pa), ps = Math.sin(pa);
+  const TEAL = [70, 116, 112], CREAM = [226, 204, 172], RUST = [190, 92, 48];
+  const PE = [...Array(w)].map((_, i) => plaidEdge(S, i / k));
+  const qx = 1 / (178 * U) ** 2, qy = 1 / (92 * U) ** 2, winM = winTest(S, L);
+  let o = 0;
+  for (let j = 0; j < h; j++) {
+    const y = j / k;
+    for (let i = 0; i < w; i++) {
+      const x = i / k, X = (x - cx) / U, Y = (y - cy) / U;
+      let R, G, B, spec = 0;
+      const ed = (y - PE[i]) / U;
+      if (ed < 0) { // доски
+        const u = X * ca + Y * sa + 4000, v = -X * sa + Y * ca + 4000, pi = Math.floor(v / pwid), fv = v / pwid - pi;
+        const off = NT[pi * 37 & 65535] * plen, bi = Math.floor((u + off) / plen), fu = (u + off) - bi * plen, id = NT[(pi * 131 + bi * 17) & 65535], id2 = NT[(pi * 71 + bi * 191 + 5) & 65535];
+        const gx = u * .010 + id * 90, gy = fv * 5 + id2 * 60, warp = noise(gx * .8, gy * .5) * 3.2;
+        const fine = noise(u * .035 + id * 40, v * 1.15), ring = Math.sin((gy + warp) * 5.2 + fine * 1.4) * .5 + .5, pore = noise(u * .10, v * 2.1 + 50);
+        let t = .74 + id * .30 + ring * .12 + (fine - .5) * .26 - (pore > .72 ? (pore - .72) * .9 : 0);
+        const dg = Math.min(fv, 1 - fv) * pwid, de = Math.min(fu, plen - fu);
+        const gapv = Math.min(dg, de); t *= .30 + .70 * ss(.2, 1.9, gapv); if (gapv > 1.6 && gapv < 3.4) t *= 1.07;
+        R = 116 * t * (1 + id2 * .06); G = 80 * t; B = 54 * t * (1.05 - id2 * .12); spec = .10 * ring + .05;
+        const sh = ss(26, 0, -ed + (L.sh[1] > 0 ? 4 : 0)); const q = 1 - .55 * sh; R *= q; G *= q; B *= q; // тень от пледа
+      } else { // вязка: петли-«косички»
+        const px = (X * pc + Y * ps), py = ed + 0, cw = 19, ch = 15.5;
+        const ci = Math.floor(px / cw), f = px / cw - ci - .5, s = Math.abs(f), yy = py + s * 19 + (NT[(ci * 13) & 65535] - .5) * 1.5, ri = Math.floor(yy / ch), g = yy / ch - ri - .5;
+        const lx0 = (s - .25) / .25, hh = Math.max(0, 1 - lx0 * lx0) * Math.max(0, 1 - g * g * 3.0), hgt = Math.sqrt(hh);
+        const dirn = f < 0 ? 1 : -1, str = Math.sin((g * 2.2 + lx0 * dirn * 1.1) * 7) * .07 + (noise(px * .9, yy * .9) - .5) * .22;
+        const nx = (f < 0 ? -1 : 1) * lx0 * .6, ny = g * 1.3, lit = clamp(.62 + (nx * L.dir[0] + ny * L.dir[1]) * .55, .2, 1.3);
+        const row = ri; let col = TEAL; if (row === 5 || row === 9) col = CREAM; else if (row === 7) col = (ci & 1) ? RUST : TEAL; else if (row === 6 || row === 8) col = TEAL;
+        let t = (.22 + .92 * hgt) * lit * (1 + str) * 1.25; t *= .62 + .38 * ss(0, 15, ed); if (ed < 4) t *= 1.12;
+        t *= .9 + .2 * noise(X * .016 + 5, Y * .016);
+        R = col[0] * t; G = col[1] * t; B = col[2] * t;
+      }
+      // свет
+      let a0 = L.amb[0], a1 = L.amb[1], a2 = L.amb[2];
+      const m = winM(x, y); if (m > 0) { a0 += L.win[0] * m; a1 += L.win[1] * m; a2 += L.win[2] * m; }
+      if (L.lamp) { const dx = (x - lx) / (L.lampR * U), dy = (y - ly) / (L.lampR * 1.12 * U), q = dx * dx + dy * dy, f = 1 / (1 + q * 2.6) * ss(2.9, .25, q); a0 += L.lampC[0] * f; a1 += L.lampC[1] * f * (1 - q * .06); a2 += L.lampC[2] * f * (1 - q * .12); }
+      const cq = 1 - (L.lamp ? .10 : .26) * ss(1, .06, (x - cx) * (x - cx) * qx + (y - S.capY - 44 * U) * (y - S.capY - 44 * U) * qy); R *= cq; G *= cq; B *= cq;
+      const ex = (x / W - .5), ey = (y / H - .46), vg = 1 - L.vig * ss(.12, .62, ex * ex * 1.1 + ey * ey * 1.5) * 1.6, d = (r() - .5) * 5 + .5;
+      D[o] = R * a0 * vg + d + spec * a0 * 10; D[o + 1] = G * a1 * vg + d + spec * a1 * 8; D[o + 2] = B * a2 * vg + d + spec * a2 * 6; D[o + 3] = 255; o += 4;
+    }
+  }
+  x2.putImageData(im, 0, 0);
+  paintPage(S, L, x2, k); return [c, x2, k];
+}
+
+function paintPage(S, L, x, k) { // листок календаря, выглядывает сверху
+  const { U, W, cx } = S, w = 250, h = 232, m = [.74, .70, .63], X = S.wide ? cx - 250 * U : cx - 96 * U, Y = S.wordY - 134 * S.ws * 1.15 - (h / 2 + 2) * U;
+  const wm = winTest(S, L), lit = (px, py) => { let a = L.amb.slice(); const q = wm(px, py); a = a.map((v, i) => v + L.win[i] * q * .8); if (L.lamp) { const dx = (px - cx - L.lamp[0] * 393 * U) / (L.lampR * U), dy = (py - S.wordY - L.lamp[1] * 393 * U) / (L.lampR * 1.12 * U), d = dx * dx + dy * dy, f = 1 / (1 + d * 2.6) * ss(2.9, .25, d); a = a.map((v, i) => v + L.lampC[i] * f * .8); } return a; };
+  const c = document.createElement('canvas'), K = k * U; c.width = Math.ceil(w * K); c.height = Math.ceil(h * K); const p = c.getContext('2d'); p.scale(K, K);
+  p.fillStyle = '#f3e6d0'; p.fillRect(0, 0, w, h); p.textAlign = 'center'; p.textBaseline = 'middle';
+  const cw = 32, ch = 33, ox = 13, oy = 34; p.strokeStyle = 'rgba(120,84,56,.30)'; p.lineWidth = .8; for (let i = 0; i <= 7; i++) { p.beginPath(); p.moveTo(ox + i * cw, oy); p.lineTo(ox + i * cw, oy + 5.6 * ch); p.stroke(); } for (let i = 0; i < 6; i++) { p.beginPath(); p.moveTo(ox, oy + i * ch); p.lineTo(ox + 7 * cw, oy + i * ch); p.stroke(); }
+  // настоящие числа: нынешняя неделя — четвёртая строка, сегодняшний день обведён
+  const now = new Date(), wd = (now.getDay() + 6) % 7, TD = 21 + wd;
+  p.font = '600 11px -apple-system,system-ui,sans-serif'; for (let i = 0; i < 35; i++) { const q = new Date(now.getFullYear(), now.getMonth(), now.getDate() - TD + i), X0 = ox + (i % 7) * cw, Y0 = oy + (i / 7 | 0) * ch; p.fillStyle = i % 7 > 4 ? 'rgba(190,84,40,.9)' : 'rgba(84,56,38,.85)'; p.fillText(q.getDate(), X0 + 9, Y0 + 10); }
+  const mark = (i, col, t) => { if (i === TD) return; const a = ox + (i % 7) * cw + 20, b = oy + (i / 7 | 0) * ch + 21; p.fillStyle = p.strokeStyle = col; p.lineWidth = 1.8; p.lineCap = 'round'; if (t === 0) { p.beginPath(); p.ellipse(a, b + 2.6, 4.6, 3.7, 0, 0, TAU); p.fill(); for (const [u, v] of [[-5, -1.4], [-1.9, -4.4], [1.9, -4.4], [5, -1.4]]) { p.beginPath(); p.ellipse(a + u, b + v, 1.7, 2.2, u * .06, 0, TAU); p.fill(); } } else if (t === 1) { p.beginPath(); p.moveTo(a - 5, b); p.lineTo(a - 1, b + 4); p.lineTo(a + 6, b - 5); p.stroke(); } else { p.beginPath(); p.moveTo(a, b - 6); p.quadraticCurveTo(a + 8, b + 5, a, b + 5.5); p.quadraticCurveTo(a - 8, b + 5, a, b - 6); p.fill(); } };
+  mark(18, '#d9702c', 0); mark(TD - 1, '#d9702c', 1); mark(TD + 3, '#d9702c', 0); mark(TD - 4, '#4e8f88', 2); mark(13, '#4e8f88', 1); mark(11, '#d9702c', 0);
+  p.lineWidth = 1.6; p.strokeStyle = 'rgba(205,86,40,.85)'; { const i = TD, a = ox + (i % 7) * cw + 16, b = oy + (i / 7 | 0) * ch + 16; p.beginPath(); for (let t = -.3; t < 6.7; t += .2) p.lineTo(a + Math.cos(t) * (17 - t * .35), b + Math.sin(t) * (15 + t * .3)); p.stroke(); }
+  const im = p.getImageData(0, 0, c.width, c.height), D = im.data, r = rng(8), an = -.13, ca = Math.cos(an), sa = Math.sin(an);
+  const G = 3, LT = []; for (let j = 0; j <= c.height / G + 1; j++) for (let i = 0; i <= c.width / G + 1; i++) { const a = (i * G / K - w / 2) * U, b = (j * G / K - h / 2) * U; LT.push(lit(X + a * ca - b * sa, Y + a * sa + b * ca)); } const gw = (c.width / G + 1 | 0) + 1;
+  for (let j = 0, o = 0; j < c.height; j++) for (let i = 0; i < c.width; i++, o += 4) { const gx = i / G, gy = j / G, a = gx | 0, b = gy | 0, fx = gx - a, fy = gy - b, q = LT[b * gw + a], q1 = LT[b * gw + a + 1], q2 = LT[(b + 1) * gw + a], q3 = LT[(b + 1) * gw + a + 1], cu = 1 + .10 * ss(.72, 1, j / c.height) - .06 * ss(.9, 1, i / c.width), n = (r() - .5) * 5; for (let z = 0; z < 3; z++) D[o + z] = Math.min(255, D[o + z] * m[z] * cu * lerp(lerp(q[z], q1[z], fx), lerp(q2[z], q3[z], fx), fy) + n); }
+  p.putImageData(im, 0, 0);
+  x.save(); x.setTransform(k, 0, 0, k, 0, 0); x.translate(X, Y); x.rotate(an); const s = k * U; x.shadowColor = `rgba(${L.shC},${L.shA + .1})`; x.shadowBlur = 9 * s; x.shadowOffsetX = L.sh[0] * .5 * s; x.shadowOffsetY = L.sh[1] * .5 * s; x.drawImage(c, -w / 2 * U, -h / 2 * U, w * U, h * U); x.restore();
+}
+
+/* ===== splash/40-yarn.js ===== */
+// Нитка и клубок. Нитка нарисована целиком заранее и разрезана на короткие кусочки: каждый открывается ровно тогда, когда над ним прошёл клубок.
+const NEU = [1.14, 1.06, .95], YARN = { hi: [255, 243, 224], mid: [250, 219, 180], lo: [176, 110, 70], deep: [84, 44, 26] };
+function yarnTone(L, k) { // k: −1 тень … 1 свет
+  const c = k > 0 ? mix(YARN.mid, YARN.hi, k) : mix(YARN.mid, YARN.lo, -k), q = .62 + .34 * k;
+  return [0, 1, 2].map(i => soft(c[i] * (lerp(L.fill[i], .40, .4) * .84 + lerp(L.key[i], NEU[i], .55) * q * 1.06)));
+}
+function threadChunks(L, path, w, n, K, r) { // path: [[x,y]…] с шагом 1 px (условно), n — точек в кусочке
+  const out = [], N = path.length, tan = i => { const a = path[Math.max(0, i - 2)], b = path[Math.min(N - 1, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+  const pad = w * 1.7 + 3;
+  for (let s = 0; s < N - 1; s += n) {
+    const e = Math.min(N - 1, s + n); let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (let i = s; i <= e; i++) { const p = path[i]; x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+    x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad); x1 = Math.ceil(x1 + pad); y1 = Math.ceil(y1 + pad);
+    const [c, x] = canvas(x1 - x0, y1 - y0, K); x.translate(-x0, -y0); x.lineJoin = 'round';
+    const line = (off, lw, col, cap) => { x.lineWidth = lw; x.strokeStyle = col; x.lineCap = cap || 'butt'; x.beginPath(); for (let i = s; i <= e; i++) { const p = path[i], t = tan(i); x.lineTo(p[0] - t[1] * off, p[1] + t[0] * off); } x.stroke(); };
+    line(0, w * 1.36, 'rgba(46,20,10,.42)'); line(0, w, rgb(yarnTone(L, -.55)));
+    for (let i = s; i <= e; i++) { // свет зависит от наклона нитки: светлая сторона — к источнику
+      if (i === e && e < N - 1) break; const p = path[i], q = path[Math.min(N - 1, i + 1)], t = tan(i), nx = -t[1], ny = t[0], d = nx * L.nd[0] + ny * L.nd[1], ox = nx * d, oy = ny * d, lx = ox * w * .16, ly = oy * w * .16;
+      x.lineCap = 'round'; x.lineWidth = w * .66; x.strokeStyle = rgb(yarnTone(L, .10)); x.beginPath(); x.moveTo(p[0] + lx, p[1] + ly); x.lineTo(q[0] + lx, q[1] + ly); x.stroke();
+      x.lineWidth = w * .26; x.strokeStyle = rgb(yarnTone(L, .85)); x.beginPath(); x.moveTo(p[0] + lx * 1.7, p[1] + ly * 1.7); x.lineTo(q[0] + lx * 1.7, q[1] + ly * 1.7); x.stroke();
+    }
+    const st = w * .60; // скрутка
+    for (let d = Math.ceil(s / st) * st; d < e; d += st) {
+      const i = Math.round(d), p = path[i], t = tan(i), nx = -t[1], ny = t[0], h = w * .47, f = w * .42;
+      x.lineCap = 'round'; x.lineWidth = w * .115; x.strokeStyle = rgb(yarnTone(L, -.95), .62); x.beginPath(); x.moveTo(p[0] + nx * h - t[0] * f, p[1] + ny * h - t[1] * f); x.quadraticCurveTo(p[0] - t[0] * f * .1, p[1] - t[1] * f * .1, p[0] - nx * h + t[0] * f, p[1] - ny * h + t[1] * f); x.stroke();
+    }
+    x.lineCap = 'round'; x.lineWidth = .45;
+    for (let k = 0; k < n * .5; k++) { const i = s + (r() * (e - s) | 0), p = path[i], t = tan(i), sg = r() > .5 ? 1 : -1, a = w * (.35 + r() * .2), b = w * (.6 + r() * .35), z = (r() - .3) * w; x.strokeStyle = rgb(yarnTone(L, .6), .34); x.beginPath(); x.moveTo(p[0] - t[1] * a * sg, p[1] + t[0] * a * sg); x.quadraticCurveTo(p[0] - t[1] * b * sg + t[0] * z * .3, p[1] + t[0] * b * sg + t[1] * z * .3, p[0] - t[1] * b * sg * .95 + t[0] * z, p[1] + t[0] * b * sg * .95 + t[1] * z); x.stroke(); }
+    c.style.transform = `translate(${x0}px,${y0}px)`;
+    out.push({ el: c, s, e });
+  }
+  return out;
+}
+// Клубок: настоящие витки на шаре, поворачиваются по-честному вслед за качением
+const M3 = (a, b) => [0, 1, 2].flatMap(i => [0, 1, 2].map(j => a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]));
+function rollM(dx, dy) { // поворот шара при смещении (dx,dy) в радиусах
+  const an = Math.hypot(dx, dy); if (an < 1e-6) return [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const ax = -dy / an, ay = dx / an, c = Math.cos(an), s = Math.sin(an), t = 1 - c; // ось лежит в плоскости пола
+  return [t * ax * ax + c, t * ax * ay, s * ay, t * ax * ay, t * ay * ay + c, -s * ax, -s * ay, s * ax, c];
+}
+const BUND = (() => { const r = rng(5), a = []; for (let i = 0; i < 6; i++) { const z = r() * 2 - 1, f = r() * TAU, q = Math.sqrt(1 - z * z), n = [q * Math.cos(f), q * Math.sin(f), z], u = norm(Math.abs(n[2]) < .8 ? [n[1], -n[0], 0] : [0, n[2], -n[1]]), v = [n[1] * u[2] - n[2] * u[1], n[2] * u[0] - n[0] * u[2], n[0] * u[1] - n[1] * u[0]]; a.push({ n, u, v, k: 4 + (r() * 2 | 0), o: (r() - .5) * .5 }); } return a; })();
+const SG = 18, CS = [...Array(SG + 1)].map((_, i) => [Math.cos(i / SG * TAU), Math.sin(i / SG * TAU)]);
+function drawBall(L, x, R, M, w, fine) { // центр 0,0
+  x.save(); x.fillStyle = rgb(yarnTone(L, -1).map(v => v * .55)); x.beginPath(); x.arc(0, 0, R - w * .3, 0, TAU); x.fill();
+  const T = p => [M[0] * p[0] + M[1] * p[1] + M[2] * p[2], M[3] * p[0] + M[4] * p[1] + M[5] * p[2], M[6] * p[0] + M[7] * p[1] + M[8] * p[2]], d = w * 1.02 / R;
+  x.lineCap = 'round'; x.lineJoin = 'round';
+  const DK = rgb(yarnTone(L, -.95).map(v => v * .72));
+  BUND.forEach((b, bi) => {
+    const n = T(b.n), u = T(b.u), v = T(b.v), zt = -.06 + .40 * ss(.84, .95, Math.abs(n[2])), rr = R - w * .42;
+    for (let k = -b.k; k <= b.k; k++) {
+      const h = b.o + k * d; if (Math.abs(h) > .96) continue; const q = Math.sqrt(1 - h * h); let pen = 0; x.beginPath();
+      for (let i = 0; i <= SG; i++) { const c = CS[i][0] * q, s = CS[i][1] * q; if (n[2] * h + u[2] * c + v[2] * s > zt) { const X = (n[0] * h + u[0] * c + v[0] * s) * rr, Y = (n[1] * h + u[1] * c + v[1] * s) * rr; pen ? x.lineTo(X, Y) : x.moveTo(X, Y); pen = 1; } else pen = 0; }
+      const j = NT[(bi * 31 + k + 40) & 65535] * .3 - .15;
+      x.lineWidth = w * 1.12; x.strokeStyle = DK; x.stroke(); x.lineWidth = w * .80; x.strokeStyle = rgb(yarnTone(L, -.12 + j)); x.stroke(); x.lineWidth = w * .30; x.strokeStyle = rgb(yarnTone(L, .6 + j)); x.stroke();
+      if (fine) { x.setLineDash([w * .12, w * .5]); x.lineCap = 'butt'; x.lineWidth = w * .74; x.strokeStyle = rgb(yarnTone(L, -.8), .24); x.stroke(); x.setLineDash([]); x.lineCap = 'round'; }
+    }
+  });
+  // общий объём шара
+  x.globalCompositeOperation = 'source-atop'; const lx = L.nd[0] * R, ly = L.nd[1] * R;
+  let g = x.createRadialGradient(lx * .62, ly * .62, R * .1, lx * .25, ly * .25, R * 1.36); const sc = mix(L.shC, [120, 58, 22], .38).map(Math.round);
+  g.addColorStop(0, `rgba(${sc},0)`); g.addColorStop(.42, `rgba(${sc},.08)`); g.addColorStop(.72, `rgba(${sc},.46)`); g.addColorStop(1, `rgba(${sc},.90)`); x.fillStyle = g; x.fillRect(-R - 6, -R - 6, 2 * R + 12, 2 * R + 12);
+  g = x.createRadialGradient(lx * .6, ly * .6, 0, lx * .6, ly * .6, R * .8); const hc = yarnTone(L, .9); g.addColorStop(0, rgb(hc, .30)); g.addColorStop(1, rgb(hc, 0)); x.fillStyle = g; x.fillRect(-R - 6, -R - 6, 2 * R + 12, 2 * R + 12);
+  x.globalCompositeOperation = 'source-over'; x.lineWidth = .5; // ворсинки
+  for (let i = 0; i < 46; i++) { const a = NT[i] * TAU + M[1] * 2, e = R - 1, l = 2 + NT[i + 99] * 4, b = a + (NT[i + 200] - .5) * .5, k = Math.cos(a) * L.nd[0] + Math.sin(a) * L.nd[1]; x.strokeStyle = rgb(yarnTone(L, k * .8), .30); x.beginPath(); x.moveTo(Math.cos(a) * e, Math.sin(a) * e); x.quadraticCurveTo(Math.cos(b) * (e + l * .7), Math.sin(b) * (e + l * .7), Math.cos(b + .08) * (e + l), Math.sin(b + .08) * (e + l)); x.stroke(); }
+  x.restore();
+}
+
+function threadShade(L, path, w, n, K, off) { // тень нитки на полу, крупными кусками
+  const out = [], N = path.length, pad = w * 2 + 2;
+  for (let s = 0; s < N - 1; s += n) {
+    const P = path.slice(s, Math.min(N, s + n + 1)), xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = Math.floor(Math.min(...xs) - pad), y0 = Math.floor(Math.min(...ys) - pad), x1 = Math.ceil(Math.max(...xs) + pad), y1 = Math.ceil(Math.max(...ys) + pad);
+    const [c, x] = canvas(x1 - x0, y1 - y0, K); x.translate(-x0, -y0); x.lineJoin = 'round'; x.lineCap = 'butt';
+    for (const [m, a] of [[2.5, .07], [2, .09], [1.6, .12], [1.2, .16], [.8, .2]]) { x.lineWidth = w * m; x.strokeStyle = `rgba(${L.shC},${a * L.shA * 1.9})`; x.beginPath(); P.forEach(p => x.lineTo(p[0], p[1])); x.stroke(); }
+    c.style.transform = `translate(${x0 + off[0]}px,${y0 + off[1]}px)`; out.push({ el: c, s, e: s + P.length - 1 });
+  }
+  return out;
+}
+function softBlob(L, w, h, draw, blur, a) { // мягкая тень любой формы: силуэт в малом размере, трижды размытый
+  const k = Math.min(1, 7 / blur), W = Math.ceil((w + blur * 4) * k), H = Math.ceil((h + blur * 4) * k), c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d', { willReadFrequently: true });
+  x.scale(k, k); x.translate(blur * 2, blur * 2); draw(x); const im = x.getImageData(0, 0, W, H), D = im.data; let A = new Float32Array(W * H), B = new Float32Array(W * H); for (let i = 0; i < A.length; i++) A[i] = D[i * 4 + 3];
+  const R = Math.max(1, Math.round(blur * k * .55)), q = 1 / (2 * R + 1);
+  for (let n = 0; n < 3; n++) {
+    for (let j = 0; j < H; j++) { let v = 0; for (let i = -R; i < W + R; i++) { if (i + R < W) v += A[j * W + i + R]; if (i - R - 1 >= 0) v -= A[j * W + i - R - 1]; if (i >= 0 && i < W) B[j * W + i] = v * q; } }
+    for (let i = 0; i < W; i++) { let v = 0; for (let j = -R; j < H + R; j++) { if (j + R < H) v += B[(j + R) * W + i]; if (j - R - 1 >= 0) v -= B[(j - R - 1) * W + i]; if (j >= 0 && j < H) A[j * W + i] = v * q; } }
+  }
+  const r = rng(9); for (let i = 0; i < A.length; i++) { D[i * 4] = L.shC[0]; D[i * 4 + 1] = L.shC[1]; D[i * 4 + 2] = L.shC[2]; D[i * 4 + 3] = A[i] * a + (A[i] > 2 ? r() * 2 - .5 : 0); }
+  x.putImageData(im, 0, 0); c.style.width = W / k + 'px'; c.style.height = H / k + 'px'; c.style.left = -blur * 2 + 'px'; c.style.top = -blur * 2 + 'px'; return c;
+}
+
+/* ===== splash/50-paw.js ===== */
+// Лапка: объём из простых форм (нормали) + тысячи волосков, каждый красится своим светом. Части — отдельные картинки, гнутся в суставах.
+const FUR = { base: [226, 132, 58], light: [255, 205, 146], dark: [170, 78, 26], cream: [255, 232, 204], pad: [244, 160, 146] };
+function shade(L, c, nx, ny, nz, q) { // q — затенение 0…1
+  const d = nx * L.nd[0] + ny * L.nd[1] + nz * L.nd[2], w = Math.max(0, (d + .45) / 1.45), k = w * w * .35 + w * .65;
+  const r = Math.pow(1 - clamp(nz, 0, 1), 2.2) * Math.max(0, nx * L.rimDir[0] + ny * L.rimDir[1]) * .8;
+  return [0, 1, 2].map(i => soft(c[i] * (L.fill[i] + L.key[i] * k) * q + r * L.rim[i] * 95));
+}
+function hair(x, px, py, dx, dy, len, w, bend, col) { // сужающийся волосок
+  const nx = -dy, ny = dx, mx = px + dx * len * .5 + nx * bend * len, my = py + dy * len * .5 + ny * bend * len, ex = px + dx * len + nx * bend * len * .4, ey = py + dy * len + ny * bend * len * .4;
+  x.fillStyle = col; x.beginPath(); x.moveTo(px - nx * w, py - ny * w); x.quadraticCurveTo(mx - nx * w * .8, my - ny * w * .8, ex, ey); x.quadraticCurveTo(mx + nx * w * .8, my + ny * w * .8, px + nx * w, py + ny * w); x.fill();
+}
+// part: {box:[x0,y0,x1,y1], at(x,y) → null | {nx,ny,nz,c,q,len,fx,fy,a}}
+function furPart(L, part, K, r, step) {
+  const [x0, y0, x1, y1] = part.box, [c, x] = canvas(x1 - x0, y1 - y0, K); x.translate(-x0, -y0);
+  if (part.under) part.under(x);
+  const roots = [];
+  for (let y = y0; y < y1; y += step) for (let X = x0; X < x1; X += step) { const px = X + (r() - .5) * step * 1.6, py = y + (r() - .5) * step * 1.6, s = part.at(px, py); if (s) roots.push([px, py, s, (part.ord ? part.ord(px, py) : py) + (r() - .5) * 13]); }
+  // подложка
+  for (let i = 0; i < roots.length; i += 3) { const [px, py, s] = roots[i]; const l = shade(L, s.c, s.nx, s.ny, s.nz, s.q * .72); x.fillStyle = rgb(l); x.beginPath(); x.arc(px, py, step * 1.9, 0, TAU); x.fill(); }
+  roots.sort((a, b) => a[3] - b[3]);
+  for (const [px, py, s] of roots) {
+    const cl = noise(px * .10 + 30, py * .035 + 8), wob = (noise(px * .05 + 60, py * .03) - .5) * .9 + (r() - .5) * .34;
+    const e = 1 - s.nz, spl = s.sp == null ? .25 + e * .55 : s.sp; let dx = s.fx + s.nx * spl, dy = s.fy + s.ny * spl * .6; const cw = Math.cos(wob), sw = Math.sin(wob); [dx, dy] = [dx * cw - dy * sw, dx * sw + dy * cw]; const l = Math.hypot(dx, dy) || 1; dx /= l; dy /= l;
+    const v = (.80 + cl * .34 + (r() - .5) * .22) * s.q, lift = r();
+    const col = shade(L, lift > .86 ? mix(s.c, FUR.cream, .38) : s.c, s.nx + (cl - .5) * .36, s.ny, s.nz, v);
+    if (s.a < 1 && r() > s.a) continue;
+    hair(x, px, py, dx, dy, s.len * (.7 + r() * .6), .62 + r() * .5, (r() - .5) * .22, rgb(col));
+  }
+  if (part.over) part.over(x, r);
+  c.style.left = x0 + 'px'; c.style.top = y0 + 'px';
+  return c;
+}
+const nz = (a, b) => Math.sqrt(Math.max(.02, 1 - a * a - b * b));
+function stripe(x, y, amp) { // тигровые полоски-браслеты: темнее по бокам
+  const w = noise(x * .035 + 3, y * .02 + 1) * 34, b = Math.sin((y + w + x * x * .0045) / 78 * TAU); return ss(.35, .85, b) * amp;
+}
+const armHW = y => 42 + 8 * ss(20, 160, y) + 16 * ss(160, 560, y);
+function armPart(palm) {
+  return {
+    box: [-92, -26, 92, palm ? 270 : 520], ord: (x, y) => y,
+    at(x, y) {
+      const h = armHW(y); if (Math.abs(x) > h || y < (palm ? 36 : -6) || y > (palm ? 262 : 512)) return null;
+      const n = x / h, st = stripe(x, y, palm ? .35 : .85) * (.35 + .65 * Math.min(1, Math.abs(n) * 1.5));
+      let c = mix(FUR.base, FUR.light, .20 * noise(x * .04, y * .02 + 20)); c = mix(c, FUR.dark, st);
+      if (palm) c = mix(c, FUR.cream, .62 * (1 - n * n) + .05);
+      return { nx: n * .98, ny: 0, nz: nz(n * .98, 0), c, q: 1, len: 18, sp: .12 + .42 * n * n, fx: 0, fy: -1, a: 1 };
+    },
+  };
+}
+const handHW = y => y > -36 ? lerp(69, 43, ss(-36, 50, y)) : 69 * Math.pow(Math.max(0, 1 - Math.pow((-36 - y) / 48, 2.4)), .5);
+function handPart(palm) {
+  return {
+    box: [-92, -118, 92, 78],
+    at(x, y) {
+      if (y < -84 || y > 56) return null; const h = handHW(y); if (Math.abs(x) > h) return null;
+      const n = x / h, f = clamp((-34 - y) / 60, 0, 1), nx = n * .95, ny = -f * .55;
+      let g = 0; for (const a of [-31, 0, 31]) { const gx = a * (1 + (y + 80) * -.004); g = Math.max(g, ss(7, 0, Math.abs(x - gx)) * ss(-34, -76, y)); } // ложбинки между пальцами
+      let c = mix(FUR.base, FUR.light, .14 + .22 * noise(x * .05 + 9, y * .05) + .22 * ss(-10, -70, y));
+      c = mix(c, FUR.dark, stripe(x, y + 34, .55) * ss(-58, -10, y) * (.3 + .7 * Math.abs(n)));
+      if (palm) c = mix(c, FUR.cream, .55 * (1 - n * n * .7));
+      return { nx, ny, nz: nz(nx, ny), c, q: 1 - .5 * g, len: 10 + ss(-50, 40, y) * 11, fx: nx * .25, fy: -1, a: 1 };
+    },
+  };
+}
+// палец: начало координат — у основания, смотрит вверх
+const TOES = [{ x: -49, y: -67, r: -17, s: 1.06 }, { x: -18.5, y: -83, r: -4, s: 1.17 }, { x: 19.5, y: -84, r: 5, s: 1.19 }, { x: 51, y: -69, r: 18, s: 1.08 }];
+function toePart(palm) {
+  const cx = 0, cy = -13, rx = 22, ry = 27;
+  return {
+    box: [-40, -66, 40, 44],
+    under(x) { const g = x.createRadialGradient(0, 0, .55, 0, 0, 1); x.save(); x.translate(0, cy + 5); x.scale(rx + 9, ry + 10); g.addColorStop(0, 'rgba(50,14,4,.75)'); g.addColorStop(.5, 'rgba(50,14,4,.30)'); g.addColorStop(1, 'rgba(60,18,4,0)'); x.fillStyle = g; x.beginPath(); x.arc(0, 0, 1, 0, TAU); x.fill(); x.restore(); },
+    at(x, y) {
+      const nx = (x - cx) / rx; let ny = y < cy ? (y - cy) / ry : (y - cy) / 90; const d = nx * nx + ny * ny; if (d > 1 || y > 30) return null;
+      const a = 1;
+      let c = mix(FUR.base, FUR.light, clamp(.26 + .54 * ss(6, -38, y) + (noise(x * .1, y * .1) - .5) * .3, 0, 1)); c = mix(c, FUR.cream, .24 * ss(-14, -42, y));
+      if (palm) c = mix(c, FUR.cream, .45);
+      return { nx: nx * .95, ny: ny * .95, nz: nz(nx * .95, ny * .95), c, q: (1 - .36 * ss(.5, 1, Math.abs(nx)) * ss(-40, -8, y)) * (1 - .22 * ss(-8, 14, y)), len: 7.5, sp: .10 + .5 * nx * nx, fx: nx * .35, fy: -1 + .75 * ss(-26, -40, y), a };
+    },
+  };
+}
+function padShape(x, pts) { x.beginPath(); const n = pts.length; for (let i = 0; i <= n; i++) { const a = pts[i % n], b = pts[(i + 1) % n], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; i ? x.quadraticCurveTo(a[0], a[1], m[0], m[1]) : x.moveTo(m[0], m[1]); } x.closePath(); }
+function drawPad(L, x, pts, cx, cy, R, r) { // подушечка: мягкий объём, матовая кожа, блик
+  const P = FUR.pad, lx = L.nd[0], ly = L.nd[1];
+  x.save(); padShape(x, pts.map(p => [cx + (p[0] - cx) * 1.07, cy + (p[1] - cy) * 1.07])); x.fillStyle = 'rgba(70,20,10,.26)'; x.fill();
+  padShape(x, pts); x.clip();
+  const g = x.createRadialGradient(cx + lx * R * .55, cy + ly * R * .55, R * .1, cx, cy, R * 1.45);
+  g.addColorStop(0, rgb(shade(L, mix(P, [255, 214, 196], .5), lx * .5, ly * .5, .85, 1.04))); g.addColorStop(.5, rgb(shade(L, P, 0, 0, 1, .95))); g.addColorStop(1, rgb(shade(L, [226, 118, 108], -lx * .8, -ly * .8, .5, .9)));
+  x.fillStyle = g; x.fillRect(cx - R * 2, cy - R * 2, R * 4, R * 4);
+  for (let i = 0; i < R * R * .5; i++) { const a = r() * TAU, q = Math.sqrt(r()) * R * 1.3; x.fillStyle = r() > .5 ? 'rgba(255,225,215,.05)' : 'rgba(120,30,30,.05)'; x.beginPath(); x.arc(cx + Math.cos(a) * q, cy + Math.sin(a) * q, .5 + r() * .6, 0, TAU); x.fill(); }
+  x.restore();
+  x.save(); x.translate(cx + lx * R * .5, cy + ly * R * .5); x.rotate(Math.atan2(ly, lx) + Math.PI / 2); x.scale(R * .42, R * .2); const h = x.createRadialGradient(0, 0, 0, 0, 0, 1), hc = L.key.map(v => 225 * Math.min(1, v)); h.addColorStop(0, rgb(hc, .55)); h.addColorStop(1, rgb(hc, 0)); x.fillStyle = h; x.beginPath(); x.arc(0, 0, 1, 0, TAU); x.fill(); x.restore();
+}
+function fringe(L, x, r, m, cx, cy, len, part) { // шёрстка, которая ложится на края подушечки
+  const n = m.length;
+  for (let i = 0; i < n; i++) for (let k = 0; k < len * 2.4; k++) {
+    const a = m[i], b = m[(i + 1) % n], t = r(), X = lerp(a[0], b[0], t), Y = lerp(a[1], b[1], t), o = Math.hypot(X - cx, Y - cy) || 1, up = (Y - cy) / o; // снизу шерсть наползает, сверху — уходит от края
+    const q = up > -.25 ? 1.03 + r() * .10 : 1.0 + r() * .06, px = cx + (X - cx) * q, py = cy + (Y - cy) * q, s = part.at(px, py); if (!s) continue;
+    const dx = (X - cx) / o * (up > .2 ? .25 : .75) + (r() - .5) * .5, c = shade(L, mix(s.c, FUR.cream, r() * .35), s.nx, s.ny, s.nz, .74 + r() * .36), h = Math.hypot(dx, 1);
+    hair(x, px, py, dx / h, -1 / h, len * (up > .3 ? .62 : 1) * (.55 + r() * .75), .55 + r() * .45, (r() - .5) * .3, rgb(c));
+  }
+}
+function claw(L) { const [c, x] = canvas(14, 24, L.K); x.translate(7, 22); const g = x.createLinearGradient(-4, 0, 5, 0), a = shade(L, [255, 232, 204], 0, 0, 1, 1), b = shade(L, [226, 168, 126], 0, 0, 1, .92); g.addColorStop(0, rgb(a)); g.addColorStop(1, rgb(b)); x.fillStyle = g; x.beginPath(); x.moveTo(-3.2, 0); x.quadraticCurveTo(-3.6, -11, 2.4, -18); x.quadraticCurveTo(2.6, -9, 3.2, 0); x.fill(); c.style.left = '-7px'; c.style.top = '-22px'; return c; }
+function buildPaw(L, K, palm) {
+  L.nd = norm(L.dir); L.K = K; const r = rng(palm ? 21 : 11), out = { toes: [] };
+  out.arm = furPart(L, armPart(palm), K, r, 2.6);
+  const hp = handPart(palm);
+  if (palm) hp.over = (x, r) => {
+    const m = [[0, -60], [16, -59], [25, -45], [39, -32], [44, -13], [31, 3], [16, -5], [0, 5], [-16, -5], [-31, 3], [-44, -13], [-39, -32], [-25, -45], [-16, -59]];
+    drawPad(L, x, m, 0, -28, 32, r);
+    fringe(L, x, r, m, 0, -28, 9, hp);
+  };
+  out.hand = furPart(L, hp, K, r, 2.4);
+  for (let i = 0; i < 4; i++) {
+    const tp = toePart(palm);
+    if (palm) tp.over = (x, r) => { const m = [[0, -37], [9.5, -33], [13, -20], [10, -8], [0, -4], [-10, -8], [-13, -20], [-9.5, -33]]; drawPad(L, x, m, 0, -20, 13, r); fringe(L, x, r, m, 0, -20, 6, tp); };
+    out.toes.push(furPart(L, tp, K, r, 1.8));
+  }
+  return out;
+}
+
+/* ===== splash/60-scene.js ===== */
+// ————— Сцена: раскладка, расчёт движения, анимации —————
+const END = 10, REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const el = (cls, p) => { const d = document.createElement('div'); d.className = cls; if (p) p.append(d); return d; };
+const EZ = { l: t => t, o: t => 1 - Math.pow(1 - t, 3), i: t => t * t * t, s: t => t * t * (3 - 2 * t), b: t => 1 + 2.2 * Math.pow(t - 1, 3) + 1.2 * Math.pow(t - 1, 2), q: t => t * t, u: t => 1 - (1 - t) * (1 - t) };
+function track(keys) { // [t, значение | f(t), плавность подхода]
+  return t => { let i = 0; while (i < keys.length - 1 && keys[i + 1][0] <= t) i++; const v = k => typeof k[1] === 'function' ? k[1](t) : k[1], a = keys[i], b = keys[i + 1]; if (!b || t <= a[0]) return v(a); return lerp(v(a), v(b), EZ[b[2] || 's']((t - a[0]) / (b[0] - a[0]))); };
+}
+function smooth(A, sig) { // гауссово сглаживание ряда (sig — в отсчётах)
+  const R = Math.ceil(sig * 3), g = []; let q = 0; for (let i = -R; i <= R; i++) { const v = Math.exp(-i * i / (2 * sig * sig)); g.push(v); q += v; }
+  return A.map((_, i) => { let v = 0; for (let j = -R; j <= R; j++) v += A[clamp(i + j, 0, A.length - 1)] * g[j + R]; return v / q; });
+}
+function layout() {
+  const W = innerWidth, H = innerHeight, wide = W > H * .85;
+  const U = Math.min(W / 393, H / (wide ? 720 : 780), 1.62), cx = W / 2, S = { W, H, U, cx, cy: H / 2, wide };
+  S.wordW = Math.min(W * .885, 600 * (wide ? 1 : 1.12), H * .92); S.ws = S.wordW / 506; S.vs = S.ws * 1.15;
+  S.wordY = Math.round(H * (wide ? .335 : .325)); S.wx = cx - S.wordW / 2;
+  S.plaidY = H - 118 * U; S.plaidK = -.10; S.w = 9.4 * S.ws;
+  S.R0 = 69 * S.ws; S.R1 = 53 * S.ws; S.P = 1.16 * U;
+  S.capY = S.wordY + Math.max(22, 30 * U);
+  S.rest = [cx - 66 * U, H - 258 * U];
+  return S;
+}
+// Движение считается по физике, а не рисуется ключами:
+//  • клубок катится по прямой и равномерно замедляется от трения; поворот — ровно путь / радиус; за краем экрана отскакивает и возвращается;
+//  • лапа — перекрывающиеся движения «с наименьшим рывком» (так тянутся живые руки и лапы), кисть — пружина, которая запаздывает за рукой;
+//  • под лапой клубок зажат между ней и полом, поэтому проходит ровно половину её пути.
+const mj = u => { u = clamp(u, 0, 1); return u * u * u * (10 - 15 * u + 6 * u * u); };
+const moves = (v0, L) => t => { let v = v0, p = v0; for (const [t0, d, to] of L) { v += (to - p) * mj((t - t0) / d); p = to; } return v; };
+const TB = 3.02, TC = 4.30, TREL = 6.62; // лапа накрыла клубок; отпустила
+function motion(S) {
+  const { U, cx, H, W, ws, vs, wordY, wx, rest } = S, dt = 1 / 60, N = Math.round(END / dt) + 1, T = [...Array(N)].map((_, i) => i * dt), R0 = S.R0, R1 = S.R1;
+  const word = spline(WORD, 1 / ws).map(q => [wx + (q[0] - .10 * q[1] - 6) * ws, wordY + q[1] * vs]), b0 = word[0], e = word[word.length - 1];
+  const Y1 = wordY - 45 * vs, XL = -R0 - 14, XR = W + R0 + 14, Y2 = rest[1] - Math.min(190 * U, (rest[1] - wordY) * .52);
+  const lead = spline([[XL, b0[1] + 5 * U], [lerp(XL, b0[0], .5), b0[1] + 9 * U], [b0[0] - 9 * ws, b0[1] + 5 * ws], b0], 1).slice(0, -1);
+  const out = spline([e, [lerp(e[0], XR, .4), e[1] + 7 * U], [XR, e[1] + 3 * U]], 1).slice(1);
+  const nx = rest[0] - XR, ny = rest[1] - Y2, D2 = Math.hypot(nx, ny), dir = [nx / D2, ny / D2], sag = v => Math.sin(v * Math.PI) * 5 * U + Math.sin(v * 9) * 2.2 * U;
+  const back = spline([0, .17, .34, .5, .67, .84, 1].map(v => [lerp(XR, rest[0], v) - dir[1] * sag(v), lerp(Y2, rest[1], v) + dir[0] * sag(v)]), 1);
+  const path = lead.concat(word, out, back), n1 = lead.length + word.length + out.length, LT = path.length - 1;
+  // первый проход: равнозамедленно, вдвое медленнее к краю; второй — после отскока за экраном
+  const Ta = .30, D1 = 2.35, Tb = TB, d2 = TC - Tb, k1 = .52, k2 = .42, run = (u, k) => (u - (1 - k) * u * u / 2) / ((1 + k) / 2);
+  const x1 = t => lerp(XL, XR, run(clamp((t - Ta) / D1, 0, 1), k1)), p2 = t => run(clamp((t - Tb) / d2, 0, 1), k2), vc = D2 / d2 * k2 / ((1 + k2) / 2); // vc — скорость в миг поимки
+  const slide = t => t < TC ? 0 : vc / 20 * Math.exp(-(t - TC) * 13) * Math.sin((t - TC) * 20); // вместе с лапой чуть проехал и вернулся
+  const kx = moves(0, [[5.02, .62, -30 * U], [5.50, .66, 10 * U], [6.04, .56, -16 * U]]), ky = moves(0, [[5.02, .62, -13 * U], [5.50, .66, 7 * U], [6.04, .56, -4 * U]]);
+  const rock = t => t < TREL ? 0 : 6 * U * Math.exp(-(t - TREL) * 1.9) * Math.sin((t - TREL) * 5.2);
+  const at = t => {
+    if (t < Tb) { const x = x1(t), a = (x - XL) / R0; return t > Ta + D1 ? [XR, lerp(Y1, Y2, (t - Ta - D1) / (Tb - Ta - D1))] : [x + 1.7 * U * Math.sin(a * 1.0 + .6), Y1 + 1.3 * U * Math.sin(a * .53 + 2)]; } // намотка неровная — чуть переваливается
+    const q = p2(t) * D2 + slide(t), a = q / R1, w = (1 - ss(TC - .2, TC, t)) * U, h = Math.min(t, TREL);
+    return [XR + dir[0] * q + .5 * kx(h) + rock(t) + w * 1.4 * Math.sin(a), Y2 + dir[1] * q + .5 * ky(h) + rock(t) * .35 + w * Math.sin(a * .6)];
+  };
+  const bx = T.map(t => at(t)[0]), by = T.map(t => at(t)[1]);
+  // когда клубок прошёл над точкой нитки
+  const tm = new Float32Array(LT + 1); let mx = -1e9, k = 0;
+  for (let i = 0; i < n1; i++) { mx = Math.max(mx, path[i][0]); while (k < N - 1 && T[k] < Ta + D1 && x1(T[k]) < mx) k++; tm[i] = T[k]; }
+  k = Math.floor(Tb / dt); for (let i = n1; i <= LT; i++) { const v = (path[i][0] - XR) * dir[0] + (path[i][1] - Y2) * dir[1]; while (k < N - 1 && T[k] < TC && p2(T[k]) * D2 < v) k++; tm[i] = T[k]; }
+  k = 0; const R = T.map(t => { while (k < LT && tm[k] <= t) k++; return Math.sqrt(lerp(R0 * R0, R1 * R1, k / LT)); });
+  return { T, N, dt, path, when: i => tm[clamp(Math.round(i), 0, LT)], R, bx, by, kx, ky, slide, dir };
+}
+function hinge(T, x, y, a, U, base) { // кисть на пружине: рука ушла — кисть догоняет
+  const n = 4, h = 1 / 60 / n, w = 17, z = .62, N = T.length, out = []; let q = base(0), v = 0;
+  for (let i = 0; i < N; i++) { const i0 = clamp(i, 1, N - 2), ax = (x[i0 + 1] - 2 * x[i0] + x[i0 - 1]) * 3600 / U, ay = (y[i0 + 1] - 2 * y[i0] + y[i0 - 1]) * 3600 / U, c = clamp(ax * Math.cos(a[i]) + ay * Math.sin(a[i]), -9000, 9000), g = base(T[i]) - a[i] * .25;
+    for (let j = 0; j < n; j++) { v += (-w * w * (q - g) - 2 * z * w * v - c * .0085) * h; q += v * h; } out.push(q); }
+  return out;
+}
+function pawMotion(S, m) { // тыльная сторона: выглянула, следит, замерла, накрыла клубок, покатала, ушла
+  const { U, cx, H, rest } = S, { T } = m, X = o => cx + o * U, Y = o => H - o * U, res = {}, cy = 30;
+  const x = moves(X(92), [[.55, .75, X(80)], [1.45, .95, X(90)], [3.16, .30, X(94)], [TC - .33, .34, rest[0] + 9 * U], [TREL + .02, .85, X(38)]]);
+  const y = moves(Y(-70), [[.45, .80, Y(84)], [1.35, .90, Y(112)], [2.05, .60, Y(105)], [3.12, .34, Y(88)], [3.62, .36, Y(94)], [TC - .34, .35, rest[1] + cy * U], [TREL + .06, .92, Y(-110)]]);
+  const f = t => t < TC ? 0 : t < TREL ? 1 : 1 - mj((t - TREL) / .5);
+  res.x = T.map(t => x(t) + m.slide(t) * m.dir[0] + m.kx(Math.min(t, TREL)) * f(t)); res.y = T.map(t => y(t) + m.slide(t) * m.dir[1] + m.ky(Math.min(t, TREL)) * f(t));
+  // высота: при броске взлетает и падает с ускорением, дальше лежит
+  const up = moves(0, [[TC - .36, .22, 1.25], [TC, .2, 1.25]]);
+  res.z = T.map(t => { const fall = clamp((t - (TC - .13)) / .13, 0, 1), rest0 = .10 + .16 * mj((t - TC - .02) / .2) * (t < TREL ? 1 : 0); return t < TC ? Math.max(.10, up(t) * (1 - fall * fall)) : t < TREL ? rest0 : .26 + .3 * mj((t - TREL) / .3) - .4 * mj((t - TREL - .35) / .5); });
+  res.a = res.x.map((v, i) => Math.atan2(v - (cx + 96 * U), H + 330 * U - res.y[i]) * .95);
+  res.h = hinge(T, res.x, res.y, res.a, U, moves(-.02, [[1.4, .9, .05], [3.1, .4, -.03], [TC - .3, .3, .06], [5.05, .6, -.07], [5.55, .65, .05], [6.1, .5, 0]]));
+  // пальцы: следят, поджались, растопырились в броске, обхватили, мнут
+  res.sp = T.map(moves(.08, [[3.14, .25, -.05], [3.72, .25, .12], [TC - .30, .22, 1.05], [TC - .02, .16, .45], [5.05, .5, .75], [5.6, .5, .25], [6.1, .45, .5], [TREL, .4, .05]]));
+  res.cu = T.map(moves(.05, [[3.12, .25, .42], [3.66, .3, .12], [TC - .30, .2, -.12], [TC - .01, .13, .55], [5.0, .45, .12], [5.55, .5, .55], [6.1, .45, .2], [TREL, .4, .1]]));
+  res.cl = T.map(moves(0, [[TC - .24, .14, 1], [TC + .12, .35, 0], [5.1, .4, .45], [5.6, .4, 0]]));
+  // ленивое шевеление, пока ждёт: каждый палец в своё время
+  const tap = (t, t0, d) => { const u = (t - t0) / d; return u < 0 || u > 1 ? 0 : Math.pow(Math.sin(u * Math.PI), 2); };
+  res.toe = [0, 1, 2, 3].map(j => T.map(t => .55 * tap(t, 1.50 + j * .07, .34) + .4 * tap(t, 2.18 + (3 - j) * .06, .3) + .5 * tap(t, 3.66 + j * .045, .26)));
+  return res;
+}
+function palmMotion(S, m) { // кошка перевернулась: лапка подушечками к нам лениво вытягивается и расслабляется
+  const { U, cx, H } = S, { T } = m, X = o => cx + o * U, Y = o => H + o * U, res = {};
+  res.x = T.map(moves(X(150), [[7.35, 1.25, X(98)], [8.55, .75, X(104)], [9.25, 1.0, X(100)]])); res.y = T.map(moves(Y(100), [[7.30, 1.30, Y(-186)], [8.50, .75, Y(-226)], [9.20, 1.05, Y(-196)]]));
+  res.a = res.x.map((v, i) => Math.atan2(v - (cx + 186 * U), H + 250 * U - res.y[i]));
+  res.h = hinge(T, res.x, res.y, res.a, U, moves(.22, [[7.6, .95, .05], [8.5, .7, -.06], [9.2, .9, .06]]));
+  res.sp = T.map(moves(0, [[8.45, .6, 1.35], [9.15, .9, .22]])); res.cu = T.map(moves(.45, [[8.0, .6, .30], [8.42, .6, -.28], [9.12, .9, .14]])); res.cl = T.map(moves(0, [[8.5, .4, .8], [9.1, .5, 0]]));
+  res.z = T.map(() => .28); res.toe = [0, 1, 2, 3].map(() => T.map(() => 0));
+  return res;
+}
+
+/* ===== splash/70-build.js ===== */
+// Рисуется в два приёма, чтобы заставка началась сразу: сначала всё для первых трёх секунд, а возвращение клубка
+// и лапка подушечками — пока клубок за краем экрана (движение идёт само, рисование ему не мешает).
+let live = null, info = null, lateT = 0, born = 0;
+function build(start) {
+  clearTimeout(lateT); const T0 = performance.now(), late = [], sync = REDUCED || start > 2300; if (start == null) born = 0;
+  const root = document.getElementById('splash'); if (live) live.forEach(a => a.cancel()); live = []; root.innerHTML = '';
+  const S = layout(), mode = pickLight(), L = LIGHTS[mode]; L.nd = norm(L.dir); root.dataset.light = mode;
+  const { U, W, H, P, cx } = S, dpr = Math.min(window.devicePixelRatio || 1, 2.4), m = motion(S), pw = pawMotion(S, m), pl = palmMotion(S, m), { T, N } = m, r = rng(4), MS = END * 1000;
+  const A = (e, kf, o) => { // при «уменьшении движения» — сразу последний кадр
+    o = Object.assign({ duration: MS, fill: 'both', easing: 'linear' }, o);
+    if (REDUCED) { if (o.iterations !== Infinity) { const l = kf[kf.length - 1]; for (const k of ['transform', 'opacity']) if (k in l) e.style[k] = l[k]; } return; }
+    const a = e.animate(kf, o); if (born) a.currentTime = performance.now() - born; live.push(a); return a;
+  };
+  const series = (e, f, prop = 'transform', st = 1) => { const kf = []; let last = null, skip = false; for (let i = 0; i < N; i += (T[i] > 5 ? 2 : 1) * st) { const v = f(i); if (v === last && i < N - 3) { skip = true; continue; } if (skip) { kf.push({ [prop]: last, offset: Math.max(0, (T[i] - m.dt) / END) }); skip = false; } kf.push({ [prop]: v, offset: Math.min(1, T[i] / END) }); last = v; } kf[kf.length - 1].offset = 1; return A(e, kf); };
+  const f2 = v => v.toFixed(2), cam = el('sp-cam', root), add = (p, ...c) => { p.append(...c); return p; };
+  // фон, листва в окне, живой свет
+  const [bg] = paintFloor(S, L); cam.append(bg);
+  const maskAt = (k, col, al) => { const w = Math.ceil(W * k), h = Math.ceil(H * k), c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), im = x.createImageData(w, h), wm = winTest(S, L); for (let i = 0; i < w * h; i++) { const M = wm((i % w + .5) / k, ((i / w | 0) + .5) / k); im.data[i * 4] = col[0]; im.data[i * 4 + 1] = col[1]; im.data[i * 4 + 2] = col[2]; im.data[i * 4 + 3] = M * al * 255; } x.putImageData(im, 0, 0); c.className = 'sp-full'; return c; };
+  const leaf = softBlob(L, W, H, x => { x.fillStyle = '#000'; const rr = rng(mode === 'day' ? 12 : 31); const ox = cx + L.wo[0] * 393 * U, oy = S.cy + Math.max(-.62, L.wo[1]) * 393 * U; for (let b = 0; b < 5; b++) { let px = ox + (b * 95 - 40) * U + rr() * 40, py = oy + (b % 2 ? 60 : 250) * U, a = -.5 + rr() * 1.1; for (let i = 0; i < 11; i++) { px += Math.cos(a) * 24 * U; py += Math.sin(a) * 24 * U; a += (rr() - .45) * .35; for (const s of [-1, 1]) { x.save(); x.translate(px, py); x.rotate(a + s * (.7 + rr() * .5)); x.beginPath(); x.ellipse(17 * U, 0, (14 + rr() * 8) * U, (5 + rr() * 4) * U, 0, 0, TAU); x.fill(); x.restore(); } } } }, (L.soft + 2) * U, L.leaf);
+  { const x = leaf.getContext('2d'); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'destination-in'; const mk = maskAt(.25, [0, 0, 0], 1), b = (L.soft + 2) * U, kk = leaf.width / parseFloat(leaf.style.width); x.imageSmoothingEnabled = true; x.drawImage(mk, 2 * b * kk, 2 * b * kk, W * kk, H * kk); }
+  const lw = el('sp-lay', cam); lw.append(leaf); A(lw, [{ transform: 'translate(-3px,-2px) rotate(-.5deg)' }, { transform: 'translate(5px,3px) rotate(.7deg)' }], { duration: 3700, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' });
+  // тень нитки, нитка
+  const word = el('sp-lay', cam), off = [L.sh[0] * .24 * S.ws * 1.4, L.sh[1] * .24 * S.ws * 1.4 + 1], when = m.when;
+  const pop = (e, t, d) => A(e, [{ opacity: 0, offset: 0 }, { opacity: 0, offset: t / END }, { opacity: 1, offset: Math.min(1, (t + d) / END) }, { opacity: 1, offset: 1 }]);
+  const n = Math.max(12, Math.round(15 * S.ws / .69));
+  threadShade(L, m.path, S.w, n * 3, 1, off).forEach(c => { word.append(c.el); pop(c.el, when((c.s + c.e) / 2), .10); });
+  threadChunks(L, m.path, S.w, n, dpr, r).forEach(c => { word.append(c.el); pop(c.el, when(c.s + 1), .001); });
+  // подписи
+  const cap = el('sp-cap', cam); cap.style.top = S.capY + 'px'; const fs = clamp(16.5 * U, 16, 25);
+  cap.innerHTML = `<div class="sp-sub" style="font-size:${fs}px">Календарь заботы о питомце</div><div class="sp-bar" style="width:${Math.min(210 * U, W * .56) | 0}px;margin-top:${(18 * U) | 0}px"><i></i><div class="sp-run"></div><div class="sp-mini"></div></div><div class="sp-hint" style="font-size:${Math.max(16, fs)}px;margin-top:${(20 * U) | 0}px"><span>Коснитесь, чтобы начать</span></div>`;
+  const Q = c => cap.querySelector(c), rise = (e, t) => A(e, [{ opacity: 0, transform: 'translateY(10px)', offset: 0 }, { opacity: 0, transform: 'translateY(10px)', offset: t / END, easing: 'cubic-bezier(.2,.8,.3,1)' }, { opacity: 1, transform: 'none', offset: (t + .55) / END }, { opacity: 1, transform: 'none', offset: 1 }]);
+  rise(Q('.sp-sub'), 2.55); rise(Q('.sp-bar'), 2.75); rise(Q('.sp-hint'), 5);
+  A(Q('.sp-hint span'), [{ opacity: 1 }, { opacity: .84 }], { duration: 1500, delay: 5700, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out', fill: 'none' });
+  { // полоса загрузки: крошечный клубок катится и оставляет нитку
+    const bw = parseInt(Q('.sp-bar').style.width), run = Q('.sp-run'), mini = Q('.sp-mini'), bwid = clamp(4 * U, 4, 6), mr = clamp(8 * U, 8, 12), tp = []; for (let i = 0; i <= bw; i++) tp.push([i, 10]); const [c, x] = canvas(bw, 20, dpr);
+    threadChunks(L, tp, bwid, bw + 1, dpr, r).forEach(q => x.drawImage(q.el, -Math.ceil(bwid * 1.7 + 3) , 10 - bwid * 1.7 - 3 | 0, q.el.width / dpr, q.el.height / dpr)); const inn = el('sp-in', run); inn.append(c);
+    const pr = [[0, .02], [2.2, .22], [4.6, .5], [5.4, .56], [7.4, .80], [9.7, 1], [10, 1]], kf = (f) => { const g = track(pr.map(p => [...p, 's'])); return [...Array(41)].map((_, i) => ({ transform: f(g(i / 4)), offset: i / 40 })); };
+    A(run, kf(p => `translateX(${f2((p - 1) * bw)}px)`)); A(inn, kf(p => `translateX(${f2((1 - p) * bw)}px)`));
+    const [b, y] = canvas(mr * 2 + 8, mr * 2 + 8, dpr * 1.2); y.translate(mr + 4, mr + 4); drawBall(L, y, mr, rollM(.5, .8), bwid * .72); mini.style.cssText = `left:${-mr - 4}px;top:${10 - mr - 4 - mr * .3}px;width:${mr * 2 + 8}px;height:${mr * 2 + 8}px`; const mi = el('sp-in', mini); mi.append(b);
+    A(mini, kf(p => `translateX(${f2(p * bw)}px)`)); A(mi, kf(p => `rotate(${f2(p * bw / mr * 57.3)}deg)`));
+  }
+  // клубок
+  const { R, bx, by } = m, bsh = el('sp-lay', cam), D = Math.ceil((S.R0 + 7) * 2), Mx = []; let M = M3(rollM(2.8, 1), rollM(.4, .6)), last = null; const fr = []; let ang = 9;
+  for (let i = 0; i < N; i++) { if (i && Math.abs(bx[i] - bx[i - 1]) > 1e-4) { const dx = (bx[i] - bx[i - 1]) / R[i], dy = (by[i] - by[i - 1]) / R[i]; M = M3(rollM(dx, dy), M); ang += Math.hypot(dx, dy); } if (!fr.length || (ang > (T[i] > TC ? .07 : .13) && i - last >= 2)) { fr.push({ i, M, R: R[i] }); ang = 0; last = i; } }
+  const bk = Math.min(dpr, 1.8, Math.sqrt(12e6 / (fr.length * D * D))), ball = el('sp-lay sp-ball', cam), sq = el('sp-lay', ball), cut = fr.findIndex(f => T[f.i] >= TB - .02);
+  const roll = (fs, t0, t1) => { // лента кадров качения: в окошке всегда один
+    const n = fs.length, CO = Math.max(1, Math.min(n, Math.floor(4000 / (D * bk)))), [sheet, sx] = canvas(D * CO, D * Math.ceil(n / CO), bk);
+    fs.forEach((f, k) => { sx.save(); sx.beginPath(); sx.rect(k % CO * D, (k / CO | 0) * D, D, D); sx.clip(); sx.setTransform(bk, 0, 0, bk, ((k % CO + .5) * D) * bk, ((k / CO | 0) + .5) * D * bk); drawBall(L, sx, f.R, f.M, S.w, k === n - 1 || fs[k + 1].i - f.i > 5); sx.restore(); });
+    const win = el('sp-win', sq), pos = k => `translate(${-(k % CO) * D}px,${-(k / CO | 0) * D}px)`; win.style.cssText = `width:${D}px;height:${D}px;left:${-D / 2}px;top:${-D / 2}px`; win.append(sheet);
+    A(sheet, [{ transform: pos(0), offset: 0, easing: 'steps(1,end)' }].concat(fs.map((f, k) => ({ transform: pos(k), offset: Math.max(.0001, T[f.i] / END), easing: 'steps(1,end)' })), [{ transform: pos(n - 1), offset: 1 }]));
+    A(win, [{ opacity: t0 ? 0 : 1, offset: 0, easing: 'steps(1,end)' }, { opacity: 1, offset: Math.max(.0001, t0 / END), easing: 'steps(1,end)' }, { opacity: t1 < END ? 0 : 1, offset: t1 / END }, { opacity: t1 < END ? 0 : 1, offset: 1 }]);
+  };
+  roll(fr.slice(0, cut), 0, TB - .02); late.push(() => roll(fr.slice(cut), TB - .02, END));
+  const bs = softBlob(L, S.R0 * 2, S.R0 * 2, x => { x.beginPath(); x.arc(S.R0, S.R0, S.R0 * .97, 0, TAU); x.fill(); }, L.shB * U * 1.4, L.shA), bs2 = softBlob(L, S.R0 * 2, S.R0 * 2, x => { x.beginPath(); x.arc(S.R0, S.R0, S.R0, 0, TAU); x.fill(); }, 5 * U, .5);
+  for (const [b, k] of [[bs, 1], [bs2, 0]]) { const w = el('sp-lay', bsh), v = el('sp-lay', w); v.style.transform = `translate(${-S.R0}px,${-S.R0}px)`; v.append(b); series(w, i => `translate(${f2(bx[i] + k * L.sh[0] * .95 * R[i] / 50)}px,${f2(by[i] + (k * L.sh[1] * .95 + 1) * R[i] / 50)}px) scale(${f2(R[i] / S.R0)})`); }
+  series(ball, i => `translate(${f2(bx[i])}px,${f2(by[i])}px)`);
+  const SQ = T.map(t => .035 * mj((t - TC + .02) / .07) * (1 - mj((t - TREL) / .3)));
+  series(sq, i => `scale(${(1 + SQ[i]).toFixed(3)})`);
+  // пушинки от ударов
+  const puff = (t0, x, y, n, rad) => { for (let i = 0; i < n; i++) { const a = r() * TAU, d = rad * (.7 + r() * .9), [c, q] = canvas(14, 14, dpr); q.translate(7, 7); q.lineCap = 'round'; const y2 = i % 3 === 0; for (let k = 0; k < 5; k++) { const b = r() * TAU, l = 3 + r() * 3; hair(q, 0, 0, Math.cos(b), Math.sin(b), l, .5, .3, rgb(y2 ? yarnTone(L, .6) : shade(L, FUR.light, 0, 0, 1, 1), .8)); } const w = el('sp-lay', cam); w.append(c); const X = k => `translate(${f2(x + Math.cos(a) * d * k - 7)}px,${f2(y + Math.sin(a) * d * k * .8 - 7 + k * k * 8)}px) rotate(${f2(k * 200 * (r() - .5))}deg) scale(${f2(.7 + r() * .7)})`; const o = t => (t0 + t) / END; A(w, [{ opacity: 0, transform: X(.35), offset: 0 }, { opacity: 0, transform: X(.35), offset: o(0) }, { opacity: 1, transform: X(.55), offset: o(.04), easing: 'cubic-bezier(.1,.7,.3,1)' }, { opacity: .85, transform: X(1), offset: o(.6), easing: 'ease-in-out' }, { opacity: 0, transform: X(1.25), offset: o(1.5) }, { opacity: 0, transform: X(1.25), offset: 1 }]); } };
+  puff(TC, S.rest[0], S.rest[1], 4, S.R1 * 1.6);
+  // пылинки в луче
+  for (let i = 0; i < 13; i++) { const d = el('sp-mote', cam), s = (1.4 + r() * 2.4) * Math.sqrt(U), x = W * (.06 + r() * .88), y = H * (.05 + r() * .72), dx = (r() - .4) * 60 * U, dy = -(20 + r() * 60) * U; d.style.cssText = `width:${f2(s)}px;height:${f2(s)}px`; A(d, [{ transform: `translate(${f2(x)}px,${f2(y)}px)`, opacity: 0 }, { transform: `translate(${f2(x + dx * .35)}px,${f2(y + dy * .3)}px)`, opacity: .3 + r() * .35, offset: .3 }, { transform: `translate(${f2(x + dx * .6)}px,${f2(y + dy * .7)}px)`, opacity: .35, offset: .7 }, { transform: `translate(${f2(x + dx)}px,${f2(y + dy)}px)`, opacity: 0 }], { duration: 5200 + r() * 4200, delay: -r() * 6000, iterations: Infinity }); }
+  // лапки
+  const mkPaw = (palm, mo) => {
+    const K = P * dpr, sp = buildPaw(L, K, palm), shw = el('sp-lay', cam), w = el('sp-lay ' + (palm ? 'sp-palm' : 'sp-paw'), cam), idle = el('sp-lay', w), hand = el('sp-lay', idle);
+    const si = softBlob(L, 184, 780, x => { x.translate(92, 118); const im = (c) => x.drawImage(c, parseFloat(c.style.left), parseFloat(c.style.top), parseFloat(c.style.width), parseFloat(c.style.height)); im(sp.arm); im(sp.hand); sp.toes.forEach((c, j) => { const t = TOES[j]; x.save(); x.translate(t.x, t.y); x.rotate(t.r / 57.3); x.scale(t.s, t.s); im(c); x.restore(); }); }, 7 + L.shB * .5, L.shA * 1.05); const sv = el('sp-lay', shw); sv.style.transform = 'translate(-92px,-118px)'; sv.append(si);
+    const k = i => P * (1 + .075 * mo.z[i]), wrist = i => { const a = mo.a[i], b = a + mo.h[i], s = k(i); return [mo.x[i] + Math.sin(a) * 18 * s - Math.sin(b) * 106 * s, mo.y[i] - Math.cos(a) * 18 * s + Math.cos(b) * 106 * s]; };
+    const hid = i => palm ? T[i] < 7.3 : T[i] > 7.7; // за краем экрана не двигаем
+    series(w, i => { const p = wrist(i); return `translate(${f2(p[0])}px,${f2(p[1])}px) rotate(${f2(mo.a[i] * 57.3)}deg) scale(${k(i).toFixed(3)})`; });
+    series(shw, i => { const p = wrist(i), l = .45 + mo.z[i] * 1.9; return `translate(${f2(p[0] + L.sh[0] * l * P)}px,${f2(p[1] + L.sh[1] * l * P)}px) rotate(${f2((mo.a[i] + mo.h[i] * .5) * 57.3)}deg) scale(${(k(i) * 1.0).toFixed(3)})`; });
+    series(shw, i => f2(1 - .33 * mo.z[i]), 'opacity');
+    hand.style.transformOrigin = '0 18px'; series(hand, i => `translateY(18px) rotate(${f2(mo.h[i] * 57.3)}deg) translateY(-18px)`); hand.style.transformOrigin = '0 0';
+    sp.toes.forEach((c, j) => {
+      const t = TOES[j], sd = [-1, -.38, .38, 1][j], g = el('sp-lay', hand), li = el('sp-lay', g), cg = el('sp-lay', li); cg.append(claw(L)); li.append(c);
+      series(g, i => { const g2 = Math.max(0, i - [2, 0, 1, 3][j]), q = mo.sp[g2], u = mo.cu[g2], w = mo.toe[j][i]; return `translate(${f2(t.x + sd * q * 4.5)}px,${f2(t.y - q * (4 - Math.abs(sd) * 2) + u * 9 - w * 4)}px) rotate(${f2(t.r + sd * q * 6.5 + w * 2.4)}deg) scale(${(t.s * (1 + u * .03)).toFixed(3)},${(t.s * (1 - u * .16 + w * .07 + q * .03)).toFixed(3)})`; });
+      series(cg, i => `translate(${j < 2 ? -1 : 1}px,${f2(-27 - mo.cl[i] * 7)}px) scale(${j < 2 ? -1 : 1},1)`);
+      if (palm) A(li, [{ transform: 'none' }, { transform: 'translateY(3px) scale(1.02,.90)' }, { transform: 'none' }], { duration: 2300, delay: 9500 + [0, 130, 260, 390][j], iterations: Infinity, easing: 'ease-in-out', fill: 'none' });
+    });
+    hand.append(sp.hand); idle.append(sp.arm);
+    A(idle, [{ transform: 'none' }, { transform: palm ? 'translate(-1.5px,-5px) rotate(-.9deg)' : 'translateY(-2px) rotate(.4deg)' }], { duration: palm ? 2100 : 1500, iterations: Infinity, direction: 'alternate', easing: 'ease-in-out' });
+    return w;
+  };
+  mkPaw(0, pw); late.push(() => mkPaw(1, pl));
+  // камера: медленный наезд отпускает, на ударах — толчок; свет разгорается
+  series(cam, i => { const t = T[i], z = 1 + .055 * (1 - EZ.s(clamp(t / 4.9, 0, 1))) + .012 * ss(7.2, 10, t); return `translate(0px,0px) scale(${z.toFixed(4)})`; });
+  cam.style.transformOrigin = '50% 38%';
+  A(cam, [{ opacity: .3 }, { opacity: 1 }], { duration: 600, easing: 'cubic-bezier(.3,0,.4,1)' });
+  info = { word: [S.wx, S.wordY - 108 * S.vs, S.wx + S.wordW, S.wordY + 4], rest: S.rest, light: mode, ms: Math.round(performance.now() - T0), full: false };
+  if (!born) born = performance.now();
+  const rest = () => { late.forEach(f => f()); info.full = true; };
+  if (sync) rest(); else lateT = setTimeout(rest, Math.max(0, 2480 - (performance.now() - born)));
+}
+let rz = 0, wd = innerWidth, ht = innerHeight; // повернули экран или iPhone уточнил высоту — рисуем заново с того же места
+const onSize = () => { clearTimeout(rz); rz = setTimeout(() => { if (innerWidth !== wd || innerHeight > ht + 4) { wd = innerWidth; ht = innerHeight; build(performance.now() - born); } }, 200); };
+function stop() { clearTimeout(lateT); clearTimeout(rz); removeEventListener('resize', onSize); if (live) live.forEach(a => a.cancel()); live = null; for (const c of document.querySelectorAll('#splash canvas')) c.width = c.height = 0; } // iPhone: отдать память сразу
+build(); addEventListener('resize', onSize);
+return { get info() { return info; }, stop, get live() { return live; } };
+})(); } catch (e) { document.documentElement.classList.add("nosplash"); } // не нарисовалась — приложение открывается без заставки
+</script>
 <div id="app"></div>
 <nav id="tabs" hidden></nav>
 <div id="sheets"></div>
@@ -3099,36 +3558,24 @@ ACT['pet-save'] = () => {
 };
 
 /* ===== js/90-splash.js ===== */
-// Заставка при запуске: рыжая лапка, как кошка лапой по стеклу, подходит из глубины экрана, дважды касается
-// кружка и оставляет в нём след, потом соскальзывает вниз и выглядывает из-под края.
+// Заставка при запуске: клубок вкатывается, катится по полу и оставляет за собой слово «Buskoved», возвращается —
+// и рыжая лапка накрывает его. Здесь — только время и касание, сама сцена — в src/splash/ (рисуется до этого скрипта).
 // 10 секунд (и пока приложение не загрузилось); после загрузки и не раньше 5-й секунды — «Коснитесь, чтобы начать»:
 // касание сразу открывает приложение, раньше — ничего не делает. Без касания закрывается сама.
 // При «уменьшении движения» — сразу последний кадр. После самообновления (?v=) заставки нет.
 // Для проверок: ?splash=0 или window.__noSplash — без заставки.
 const Splash = (() => {
-  const el = $('#splash');
+  const el = $('#splash'), scene = window.SplashScene;
   const MS = 10000, HINT_MS = 5000, MAX_MS = 20000;
-  const PAD = 0.48; // середина пальцев и подушечки — доля ширины лапки от её верха
   let done = false, ready = false, can = false, after = [];
   const t0 = Date.now();
   const off = !el || document.documentElement.classList.contains('nosplash');
 
-  function layout() { // где лапка касается кружка и где потом выглядывает — по настоящим местам на этом экране
-    if (done) return;
-    const vh = window.innerHeight, mark = $('.sp-mark', el).getBoundingClientRect(), hint = $('.sp-hint', el).getBoundingClientRect();
-    const W = Math.round(Math.min(220, Math.max(104, mark.width * 1.15)));
-    const tap = mark.top + mark.height / 2 - W * PAD;          // середина лапки — в середине кружка
-    const rest = Math.max(vh - W * 0.6, hint.bottom + 16);     // выглядывает снизу и не закрывает подписи
-    el.style.setProperty('--W', W + 'px');
-    el.style.setProperty('--tap', tap + 'px');
-    el.style.setProperty('--rest', rest + 'px');
-  }
   function finish() {
     if (done) return;
     done = true;
-    window.removeEventListener('resize', layout);
     el.classList.add('out');
-    setTimeout(() => el.remove(), REDUCED() ? 0 : 500);
+    setTimeout(() => { if (scene) scene.stop(); el.remove(); }, REDUCED() ? 0 : 500);
     const list = after; after = [];
     for (const fn of list) { try { fn(); } catch (e) { /* не мешаем запуску */ } }
   }
@@ -3143,9 +3590,7 @@ const Splash = (() => {
     done = true;
     if (el) el.remove();
   } else {
-    layout();
-    window.addEventListener('resize', layout);
-    el.classList.add(REDUCED() ? 'still' : 'run');
+    if (REDUCED()) el.classList.add('still');
     el.addEventListener('click', () => { if (can) finish(); });
     document.addEventListener('keydown', (e) => { if (!done && can && (e.key === 'Enter' || e.key === ' ')) finish(); });
     tick();
