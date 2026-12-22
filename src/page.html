@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="app-build" content="dev">
-<meta name="app-version" content="11">
+<meta name="app-version" content="12">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#16120F">
@@ -27,64 +27,10 @@
 </style>
 </head>
 <body>
-<div id="splash" aria-hidden="true">
-  <div class="sp-glow sp-g1"></div><div class="sp-glow sp-g2"></div>
-  <div class="sp-mid">
-    <div class="sp-mark">
-      <svg class="sp-ring" viewBox="0 0 120 120"><circle class="sp-dash" cx="60" cy="60" r="52"/><circle class="sp-solid" cx="60" cy="60" r="52"/></svg>
-      <div class="sp-ripple"></div>
-      <svg class="sp-print" viewBox="0 0 64 64">
-        <defs><linearGradient id="spg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD173"/><stop offset="1" stop-color="#FF8A4C"/></linearGradient></defs>
-        <g fill="url(#spg)"><path d="M32 30c7.600 0 14 6.400 14 13.500 0 4.800-3.700 7.900-8.300 7.900-2.500 0-3.900-1.100-5.700-1.100s-3.200 1.100-5.700 1.100c-4.600 0-8.300-3.100-8.300-7.900C18 36.400 24.400 30 32 30z"/><ellipse cx="14.500" cy="27" rx="4.600" ry="5.800" transform="rotate(-22 14.500 27)"/><ellipse cx="25" cy="16.500" rx="4.900" ry="6.300" transform="rotate(-8 25 16.500)"/><ellipse cx="39" cy="16.500" rx="4.900" ry="6.300" transform="rotate(8 39 16.500)"/><ellipse cx="49.500" cy="27" rx="4.600" ry="5.800" transform="rotate(22 49.500 27)"/></g>
-      </svg>
-    </div>
-    <div class="sp-title">Buskoved</div>
-    <div class="sp-sub">Календарь заботы о питомце</div>
-    <div class="sp-bar"><i></i></div>
-    <div class="sp-hint">Коснитесь, чтобы начать</div>
-  </div>
-  <div class="sp-paw">
-    <div class="sp-paw-in">
-      <svg viewBox="0 0 220 300">
-        <defs>
-          <linearGradient id="spf" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#E9873A"/><stop offset=".45" stop-color="#F7A65A"/><stop offset="1" stop-color="#E07B2F"/></linearGradient>
-          <radialGradient id="spt" cx=".5" cy=".35" r=".75"><stop offset="0" stop-color="#FFC27F"/><stop offset=".6" stop-color="#F7A65A"/><stop offset="1" stop-color="#E5822F"/></radialGradient>
-          <linearGradient id="spb" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFCDBE"/><stop offset="1" stop-color="#F2967F"/></linearGradient>
-          <linearGradient id="spl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF3EC"/><stop offset="1" stop-color="#FFC7B6"/></linearGradient>
-          <linearGradient id="spw" gradientUnits="userSpaceOnUse" x1="0" y1="160" x2="0" y2="296"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
-          <mask id="spm" maskUnits="userSpaceOnUse" x="0" y="0" width="220" height="300"><rect x="0" y="120" width="220" height="180" fill="url(#spw)"/></mask>
-        </defs>
-        <g mask="url(#spm)">
-          <path d="M60 140c-4 50-6 100-6 160h112c0-60-2-110-6-160z" fill="url(#spf)"/>
-          <g fill="none" stroke="#C9661F" stroke-width="9" stroke-linecap="round" opacity=".5"><path d="M58 222c20 11 40 11 56 2"/><path d="M164 254c-18 11-38 11-52 3"/></g>
-        </g>
-        <g fill="url(#spt)">
-          <ellipse cx="110" cy="128" rx="80" ry="68"/>
-          <ellipse cx="36" cy="94" rx="26" ry="32" transform="rotate(-28 36 94)"/>
-          <ellipse cx="79" cy="46" rx="28" ry="37" transform="rotate(-9 79 46)"/>
-          <ellipse cx="141" cy="46" rx="28" ry="37" transform="rotate(9 141 46)"/>
-          <ellipse cx="184" cy="94" rx="26" ry="32" transform="rotate(28 184 94)"/>
-          <path d="M110 82c44 0 80 28 80 66 0 32-28 52-80 52s-80-20-80-52c0-38 36-66 80-66z"/>
-        </g>
-        <g fill="url(#spb)">
-          <ellipse cx="37" cy="90" rx="13" ry="17" transform="rotate(-28 37 90)"/>
-          <ellipse cx="79" cy="43" rx="14" ry="19" transform="rotate(-9 79 43)"/>
-          <ellipse cx="141" cy="43" rx="14" ry="19" transform="rotate(9 141 43)"/>
-          <ellipse cx="183" cy="90" rx="13" ry="17" transform="rotate(28 183 90)"/>
-          <path d="M110 104c24 0 44 18 44 39 0 15-11 24-25 24-8 0-12-3.500-19-3.500S99 167 91 167c-14 0-25-9-25-24 0-21 20-39 44-39z"/>
-        </g>
-        <g class="sp-lit" fill="url(#spl)">
-          <ellipse cx="37" cy="90" rx="14" ry="18" transform="rotate(-28 37 90)"/>
-          <ellipse cx="79" cy="43" rx="15" ry="20" transform="rotate(-9 79 43)"/>
-          <ellipse cx="141" cy="43" rx="15" ry="20" transform="rotate(9 141 43)"/>
-          <ellipse cx="183" cy="90" rx="14" ry="18" transform="rotate(28 183 90)"/>
-          <path d="M110 102c25 0 46 18.500 46 40 0 16-11.500 25.500-26 25.500-8.500 0-12.500-3.500-20-3.500s-11.500 3.500-20 3.500c-14.500 0-26-9.500-26-25.500 0-21.500 21-40 46-40z"/>
-        </g>
-        <g fill="#fff" opacity=".35"><ellipse cx="73" cy="34" rx="5" ry="7" transform="rotate(-12 73 34)"/><ellipse cx="135" cy="34" rx="5" ry="7" transform="rotate(4 135 34)"/><ellipse cx="96" cy="120" rx="9" ry="6" transform="rotate(-24 96 120)"/></g>
-      </svg>
-    </div>
-  </div>
-</div>
+<div id="splash" aria-hidden="true"></div>
+<script>
+/*@SPLASH@*/
+</script>
 <div id="app"></div>
 <nav id="tabs" hidden></nav>
 <div id="sheets"></div>

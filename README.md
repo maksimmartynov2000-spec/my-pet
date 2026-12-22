@@ -25,7 +25,7 @@
 
 | Путь | Зачем |
 |---|---|
-| `src/` | Исходники: `page.html`, `style.css`, `js/*.js`. |
+| `src/` | Исходники: `page.html`, `style.css`, `js/*.js`, сцена заставки `splash/*.js`. |
 | `index.html` | Собранное приложение (`python3 tools/build.py`, потом `python3 tools/stamp.py`). Руками не править. |
 | `sw.js`, `manifest.webmanifest`, значки | Работа без интернета, уведомления, значок на экране «Домой». |
 | `server/` | Сервер: общий журнал и рассылка напоминаний. |
