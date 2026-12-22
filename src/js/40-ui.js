@@ -241,6 +241,7 @@ function closeSheet(all) {
   if (!SHEETS.length) {
     document.documentElement.classList.remove('lock');
     if (started() && DRAWN && DRAWN !== todayStr()) render(); // пока окно было открыто, наступил новый день
+    setTimeout(() => updTick(true), REDUCED() ? 50 : 400); // ждала новая версия — включится, когда окно уехало
   }
   if (all && SHEETS.length) closeSheet(true);
 }

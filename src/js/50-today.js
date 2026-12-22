@@ -37,7 +37,7 @@ SWIPES.today = [
     fade: ['.top > div:first-child'] },
 ];
 
-// Плавность после перерисовки «Сегодня»: кольцо дорастает от прежнего значения,
+// Плавность после перерисовки «Сегодня»: клубок в кольце докатывается от прежнего места,
 // дело, которое только что появилось в списке (отметили, сняли отметку), мягко проявляется.
 function ringRoll(el, from, to) { // клубок докатывается до нового места, нитка тянется за ним
   const t0 = performance.now(), ms = 700; el.classList.add('part');
@@ -120,11 +120,11 @@ function otherDay(d, today) {
   let ring, title, sub;
   if (past) {
     ring = ringHtml(done ? (plan ? done / (done + plan) : 1) : 0, done ? '<b>' + done + '</b>' : icon('paw'));
-    title = done ? 'Сделано ' + done + ' ' + Core.plural(done, ['дело', 'дела', 'дел']) : 'Ничего не отмечено';
+    title = done ? 'Сделано ' + done + '\u00a0' + Core.plural(done, ['дело', 'дела', 'дел']) : 'Ничего не отмечено';
     sub = plan ? 'Не отмечено: ' + plan : done ? (n === -1 ? 'Вчера' : cap(days(-n)) + ' назад') : 'Можно добавить запись задним числом';
   } else {
     ring = ringHtml(0, plan ? '<b>' + plan + '</b>' : icon('calendar'));
-    title = plan ? 'Запланировано ' + plan + ' ' + Core.plural(plan, ['дело', 'дела', 'дел']) : 'Ничего не запланировано';
+    title = plan ? 'Запланировано ' + plan + '\u00a0' + Core.plural(plan, ['дело', 'дела', 'дел']) : 'Ничего не запланировано';
     sub = cap(Core.spanText(n));
   }
   let h = '<div class="hero">' + ring + '<div class="hero-t"><b>' + title + '</b><span>' + sub + '</span></div></div>';
@@ -168,8 +168,8 @@ SCREENS.today = () => {
 function dayBody(d) {
   const today = todayStr(), cats = Core.cats(DOC), pet = (DOC.pet.name || '').trim(), n = Core.diff(d, today);
   if (!cats.length) {
-    return '<div class="empty"><div class="art">' + icon('paw') + '</div><h3>Начнём с первой категории</h3>'
-      + '<p>Что нужно делать для ' + (pet ? esc(pet) : 'питомца') + '? Выберите из готовых или придумайте свою — всё можно изменить.</p>'
+    return '<div class="empty"><div class="art yarn"></div><h3>Начнём с первой категории</h3>'
+      + '<p>Что нужно делать для питомца? Выберите из готовых или придумайте свою — всё можно изменить.</p>'
       + '<div class="chips">' + presetChips(new Set()) + '</div>'
       + '<button type="button" class="btn pri wide" data-a="cat-new">' + icon('plus', 'bold') + 'Своя категория</button></div>';
   }
@@ -191,7 +191,7 @@ function dayBody(d) {
     sub = nx ? 'Ближайшее: ' + esc(nx.cat.name) + ' — ' + Core.spanText(nx.n) : 'Отмечайте здесь всё, что делаете';
   } else if (left) {
     ring = ringHtml(doneN / total, '<b>' + left + '</b>');
-    title = 'Осталось ' + left + ' ' + Core.plural(left, ['дело', 'дела', 'дел']);
+    title = 'Осталось ' + left + '\u00a0' + Core.plural(left, ['дело', 'дела', 'дел']);
     const late = a.due.filter((x) => x.n < 0).length;
     sub = doneN ? 'Сделано ' + doneN + ' из ' + total : late ? (late === left ? 'Срок уже прошёл' : late + ' — с прошедшим сроком') : 'Отметьте, когда сделаете';
   } else {

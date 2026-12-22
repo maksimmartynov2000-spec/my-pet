@@ -1,14 +1,13 @@
 // Что рисуется (выполняется в браузере вместе с кодом src/splash): каждая картинка — в тройной плотности
 const AL = { dir: [-.35, -.70, .62], key: [1.08, .92, .72], fill: [.50, .42, .38], rim: [1, .8, .6], rimDir: [-.4, -.9], sh: [2, 4], shA: .5, shB: 4, shC: [20, 10, 4] };
 const url = (c, q = .86) => c.toDataURL('image/webp', q);
-const crop = (src, box, x, y, w, h, K) => { const [c, g] = canvas(w, h, K); g.drawImage(src, box[0] - x, box[1] - y, box[2] - box[0], box[3] - box[1]); return c; };
-function threadTile(len, w, h, vertical, tone) { // бесшовный кусочек нитки: длина кратна шагу скрутки
-  const K = 3, st = w * .60, L = Math.round(len / st) * st, keep = Object.assign({}, YARN); if (tone) Object.assign(YARN, tone);
-  const path = []; for (let i = 0; i <= L * 3 * 4; i++) path.push(vertical ? [h / 2, i / 4] : [i / 4, h / 2]);
+function threadTile(len, w, h) { // бесшовный кусочек нитки: длина кратна шагу скрутки
+  const K = 3, st = w * .60, L = Math.round(len / st) * st, big = [];
   // точки в четверть пикселя: шаг скрутки в drawThread считается в точках, поэтому рисуем вчетверо крупнее
-  const big = path.map((p) => [p[0] * 4, p[1] * 4]), t = drawThread(AL, big, w * 4, Math.round(L * 4), K / 4, () => NaN), b = t.box;
-  const c = document.createElement('canvas'), W = Math.round((vertical ? h : L) * K), H = Math.round((vertical ? L : h) * K); c.width = W; c.height = H; const g = c.getContext('2d');
-  const s = K / 4; g.drawImage(t, b[0] * s - (vertical ? 0 : L * K), b[1] * s - (vertical ? L * K : 0), (b[2] - b[0]) * s, (b[3] - b[1]) * s); Object.assign(YARN, keep); return url(c, .9);
+  for (let i = 0; i <= L * 3 * 4; i++) big.push([i, h * 2]);
+  const t = drawThread(AL, big, w * 4, Math.round(L * 4), K / 4, () => NaN), b = t.box, s = K / 4; // NaN — без торчащих ворсинок: на мелкой нитке они выглядят как сор
+  const c = document.createElement('canvas'); c.width = Math.round(L * K); c.height = h * K;
+  c.getContext('2d').drawImage(t, b[0] * s - L * K, b[1] * s, (b[2] - b[0]) * s, (b[3] - b[1]) * s); return url(c, .9);
 }
 function ballPic(R, size, K, roll, tone) {
   const cv = document.createElement('canvas'); cv.width = cv.height = size * K; const keep = Object.assign({}, YARN); if (tone) Object.assign(YARN, tone);
@@ -38,26 +37,13 @@ function woodPic(W, H, k) { // пол из заставки, в глубокой
   }
   x.putImageData(im, 0, 0); return url(c, .74);
 }
-function knitTile(col, amb) { // вязка: бесшовный кусочек 8 петель × 8 рядов
-  const cw = 20, ch = 16, nx0 = 8, ny0 = 8, k = 2, W = cw * nx0, H = ch * ny0, w = W * k, h = H * k, c = document.createElement('canvas'); c.width = w; c.height = h; const x = c.getContext('2d'), im = x.createImageData(w, h), D = im.data, r = rng(3);
-  for (let j = 0, o = 0; j < h; j++) for (let i = 0; i < w; i++, o += 4) {
-    const px = i / k, py = j / k, ci = Math.floor(px / cw), f = px / cw - ci - .5, s = Math.abs(f), yy = py + s * ch * 1.25, ri = Math.floor(yy / ch), g = yy / ch - ri - .5, lx = (s - .25) / .25, hh = Math.sqrt(Math.max(0, 1 - lx * lx) * Math.max(0, 1 - g * g * 3)), dn = f < 0 ? 1 : -1;
-    const str = Math.sin((g * 2.2 + lx * dn * 1.1) * 7) * .08 + (r() - .5) * .10, lit = clamp(.62 + ((f < 0 ? -1 : 1) * lx * .6 * AL.dir[0] + g * 1.3 * AL.dir[1]) * .55, .2, 1.3), id = NT[((ri + 8) % 8 * 13 + ci * 7) & 65535], t = (.30 + .86 * hh) * lit * (1 + str) * 1.25 * amb * (.93 + id * .14);
-    D[o] = col[0] * t; D[o + 1] = col[1] * t; D[o + 2] = col[2] * t; D[o + 3] = 255;
-  }
-  x.putImageData(im, 0, 0); return url(c, .7);
-}
-function cornerPic(w, r, box) { // поворот нитки: слева направо и вниз
-  const K = 3, p = [], n = 400; for (let i = 0; i <= n; i++) { const a = -Math.PI / 2 + i / n * Math.PI / 2; p.push([(box - 4 - r + Math.cos(a) * r) * 4, (4 + r + Math.sin(a) * r) * 4]); }
-  const t = drawThread(AL, [[-40, 16], ...p, [(box - 4) * 4, (box + 10) * 4]].flatMap((q, i, A) => { if (!i) return [q]; const o = A[i - 1], m = Math.max(1, Math.round(Math.hypot(q[0] - o[0], q[1] - o[1]))); return Array.from({ length: m }, (_, k) => [o[0] + (q[0] - o[0]) * (k + 1) / m, o[1] + (q[1] - o[1]) * (k + 1) / m]); }), w * 4, 40, K / 4, () => NaN), b = t.box, [c, g] = canvas(box, box, K);
-  g.drawImage(t, b[0] / 4, b[1] / 4, (b[2] - b[0]) / 4, (b[3] - b[1]) / 4); return url(c, .9);
-}
 const GINGER = { hi: [255, 226, 178], mid: [255, 176, 96], lo: [190, 88, 34], deep: [100, 40, 16] };
 function art() {
   AL.nd = norm(AL.dir);
   return {
-    yarn: threadTile(48, 4.4, 8, false), yarnv: threadTile(48, 4.4, 8, true), yarno: threadTile(48, 4.4, 8, false, GINGER),
-    ring: ringPic(80, 33, 7, GINGER), yarnc: cornerPic(4.4, 22, 32), ball: ballPic(30, 64, 3, [1.1, .7], { mid: [255, 168, 88], lo: [206, 92, 34], hi: [255, 220, 164], deep: [120, 46, 16] }), mini: ballPic(8.4, 20, 4, [-.7, 1.5], { mid: [255, 226, 186], lo: [214, 146, 96], hi: [255, 250, 238], deep: [120, 66, 36] }),
-    wood: woodPic(440, 956, 1.5), knit: knitTile([92, 66, 46], .52), knitt: knitTile([70, 128, 120], .9),
+    yarn: threadTile(48, 4.4, 8, false), ring: ringPic(80, 33, 7, GINGER),
+    ball: ballPic(30, 64, 3, [1.1, .7], { mid: [255, 168, 88], lo: [206, 92, 34], hi: [255, 220, 164], deep: [120, 46, 16] }),
+    mini: ballPic(8.4, 20, 4, [-.7, 1.5], { mid: [255, 226, 186], lo: [214, 146, 96], hi: [255, 250, 238], deep: [120, 66, 36] }),
+    wood: woodPic(440, 956, 1.5), woodw: woodPic(1024, 1024, 1.1),
   };
 }

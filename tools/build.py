@@ -2,7 +2,7 @@
 """Собирает index.html из исходников в src/.
 
 src/page.html — каркас страницы с метками:
-  /*@CSS@*/  — src/style.css
+  /*@CSS@*/  — src/art.css (картинки фактур, рисует tools/art.js), src/style.css (расположение), src/look.css (материалы)
   /*@SPLASH@*/ — src/splash/*.js по алфавиту: сцена заставки, в своей отдельной области (window.SplashScene)
   /*@JS@*/   — src/js/*.js по алфавиту, всё в одной общей области
 
@@ -22,7 +22,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'src'
 META = re.compile(r'(<meta name="app-build" content=")([^"]*)(">)')
-LIMIT_KB = 600
+LIMIT_KB = 700
 
 
 def read(p: Path) -> str:
@@ -31,7 +31,7 @@ def read(p: Path) -> str:
 
 def main() -> int:
     page = read(SRC / 'page.html')
-    css = read(SRC / 'style.css')
+    css = ''.join(read(SRC / f) for f in ('art.css', 'style.css', 'look.css'))
     parts = ['/* ===== ' + p.relative_to(SRC).as_posix() + ' ===== */\n' + read(p) for p in sorted((SRC / 'js').glob('*.js'))]
     js = '\n'.join(parts)
     splash = ('if (!document.documentElement.classList.contains("nosplash")) try { window.SplashScene = (() => {\n\'use strict\';\n'

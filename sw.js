@@ -1,11 +1,26 @@
-// Buskoved — служебный файл (service worker): открытие без интернета и уведомления.
-// Страница — из сети (свежая версия), без сети или за 4 секунды не ответила — из сохранённой копии.
+// Buskoved — служебный файл (service worker): мгновенное открытие, работа без интернета, тихие обновления и уведомления.
+// Страница открывается из сохранённой копии сразу, а свежая тем временем скачивается — для следующего раза.
+// Новую версию приложение просит скачать заранее ({get: метка}) и потом открывает её отсюда же (?v=метка) — без ожидания.
 // Значки и manifest — из копии. Проверка обновления (?upd=) и сервер приложения сюда не попадают.
-const CACHE = 'bkv-v2';
-const FILES = ['./', 'manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+const CACHE = 'bkv-v3';
+const FILES = ['manifest.webmanifest', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png'];
+const PAGE = './', LABEL = /name="app-build" content="([^"]+)"/;
+
+// Скачать свежую страницу мимо всех кэшей и сохранить вместе с её меткой. want — ждём именно эту сборку.
+async function loadPage(want) {
+  const r = await fetch(PAGE + '?upd=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('page ' + r.status);
+  const html = await r.text(), m = html.match(LABEL);
+  if (!m || !/<\/html>\s*$/.test(html)) throw new Error('page is not complete'); // оборвалось — прежняя копия остаётся
+  if (want && m[1] !== want) return '';
+  const c = await caches.open(CACHE);
+  await c.put(PAGE, new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-build': m[1] } }));
+  return m[1];
+}
+const saved = () => caches.open(CACHE).then((c) => c.match(PAGE));
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then((c) => Promise.all([c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' }))), loadPage()])).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -14,12 +29,11 @@ self.addEventListener('activate', (e) => {
     .then(() => self.clients.claim()));
 });
 
-function fromNetwork(req) {
-  return fetch(req).then((r) => {
-    if (r.ok && r.type === 'basic') { const copy = r.clone(); caches.open(CACHE).then((c) => c.put('./', copy)); }
-    return r;
-  });
-}
+self.addEventListener('message', (e) => {
+  const want = e.data && e.data.get, port = e.ports && e.ports[0];
+  if (!want || !port) return;
+  e.waitUntil(saved().then((c) => (c && c.headers.get('x-build') === want ? want : loadPage(want))).then((b) => port.postMessage({ got: b }), () => port.postMessage({ got: '' })));
+});
 
 self.addEventListener('fetch', (e) => {
   const req = e.request;
@@ -28,13 +42,13 @@ self.addEventListener('fetch', (e) => {
   if (url.origin !== location.origin) return;
   if (url.searchParams.has('upd')) return;
   if (req.mode === 'navigate') {
-    const net = fromNetwork(req);
-    e.respondWith(new Promise((resolve) => {
-      let done = false;
-      const fallback = () => caches.match('./').then((c) => { if (c && !done) { done = true; resolve(c); } });
-      const t = setTimeout(fallback, 4000);
-      net.then((r) => { clearTimeout(t); if (!done) { done = true; resolve(r); } })
-        .catch(() => { clearTimeout(t); caches.match('./').then((c) => { if (!done) { done = true; resolve(c || Response.error()); } }); });
+    const want = url.searchParams.get('v');
+    e.respondWith(saved().then((c) => {
+      if (c && (!want || c.headers.get('x-build') === want)) {
+        if (!want) e.waitUntil(loadPage().catch(() => {}));
+        return c;
+      }
+      return fetch(req).catch((err) => { if (c) return c; throw err; });
     }));
     return;
   }
