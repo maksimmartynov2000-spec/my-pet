@@ -80,9 +80,8 @@ const Core = (() => {
   }
   function spanText(n) { // длинные сроки — месяцами и годами: «через 3 месяца»
     if (n < 60) return dueText(n);
-    if (n < 365) { const m = Math.round(n / 30.4); return 'через ' + m + ' ' + plural(m, UNITS.m); }
-    const y = Math.floor(n / 365), m = Math.round((n - y * 365) / 30.4);
-    return 'через ' + y + ' ' + plural(y, UNITS.y) + (m > 0 && m < 12 ? ' ' + m + ' ' + plural(m, ['месяц', 'месяца', 'месяцев']) : '');
+    const all = Math.round(n / 30.44), y = Math.floor(all / 12), m = all % 12;
+    return 'через ' + [y ? y + ' ' + plural(y, UNITS.y) : '', m ? m + ' ' + plural(m, UNITS.m) : ''].filter(Boolean).join(' ');
   }
   function everyText(sch) {
     const n = sch.n, u = sch.unit;
@@ -125,6 +124,8 @@ const Core = (() => {
     const last = {}, byDate = {}, slots = {};
     for (const r of Object.values(doc.recs || {})) {
       if (!r || r.d) continue;
+      const c = (doc.cats || {})[r.cat];
+      if (!c || c.d) continue; // категорию удалили — её записи нигде не показываем (в журнале они остаются)
       (byDate[r.date] || (byDate[r.date] = [])).push(r);
       if (r.slot) { (slots[r.cat] || (slots[r.cat] = {}))[r.slot] = r; continue; }
       if (!last[r.cat] || r.date > last[r.cat]) last[r.cat] = r.date;
@@ -171,13 +172,13 @@ const Core = (() => {
     if (s.from === 'plan') {
       let k = nearestK(s, first);
       while (step(s.start, s, k) <= first) k++;
-      for (let i = 0; i < 400; i++, k++) {
+      for (let i = 0; i < 6000; i++, k++) {
         const g = step(s.start, s, k);
         if (g > to) break;
         if (g >= from) out.push({ date: g, real: false });
       }
     } else {
-      for (let k = 1; k < 400; k++) {
+      for (let k = 1; k < 6000; k++) { // «каждый день» — и на годы вперёд: лист календаря дописывается без конца
         const g = step(first, s, k);
         if (g > to) break;
         if (g >= from) out.push({ date: g, real: false });

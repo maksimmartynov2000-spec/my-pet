@@ -11,6 +11,8 @@ function catBody(id) {
   if (!cat || cat.d) return null;
   const today = todayStr(), s = cat.sch || { t: 'none' }, last = IDX.last[id];
   const tile = (a, ic, text) => '<button type="button" class="btn tile" data-a="' + a + '" data-id="' + id + '">' + icon(ic) + text + '</button>';
+  const recs = Core.alive(DOC.recs).filter((r) => r.cat === id && !r.slot).sort((a, b) => (a.date + (a.time || '') > b.date + (b.time || '') ? -1 : 1));
+  const did = (recs.find((r) => !r.skip) || {}).date; // пропуск — не «прошлый раз»
   let when = '', main = '', tiles = '';
   if (s.t === 'every') {
     const due = Core.nextDue(cat, last), n = Core.diff(due, today);
@@ -31,15 +33,14 @@ function catBody(id) {
       tiles = tile('rec-new', 'plus', 'Запись') + tile('cat-edit', 'edit', 'Изменить');
     }
   } else {
-    when = last ? '<div class="when">В прошлый раз — ' + Core.dateText(last, today) + (last === today ? '' : ', ' + days(Core.diff(today, last)) + ' назад') + '</div>' : '';
+    when = did ? '<div class="when">В прошлый раз — ' + Core.dateText(did, today) + (did === today ? '' : ', ' + days(Core.diff(today, did)) + ' назад') + '</div>' : '';
     main = '<button type="button" class="btn pri wide" data-a="done-close" data-id="' + id + '">' + icon('check', 'bold') + 'Отметить сегодня</button>';
     tiles = tile('rec-new', 'calendar', 'Другой день') + tile('cat-edit', 'edit', 'Изменить');
   }
   let h = '<div class="detail-head">' + badgeHtml(cat, 'lg') + '<h3>' + esc(cat.name) + '</h3>'
     + (subOf(cat) ? '<div class="sub">' + subOf(cat) + '</div>' : '')
-    + '<div class="sub muted">' + cap(Core.schText(cat, today)) + (s.t === 'every' && last ? ' · в прошлый раз ' + Core.dateText(last, today) : '') + '</div>' + when + '</div>';
+    + '<div class="sub muted">' + cap(Core.schText(cat, today)) + (s.t === 'every' && did ? ' · в прошлый раз ' + Core.dateText(did, today) : '') + '</div>' + when + '</div>';
   h += main + '<div class="btn-row' + (tiles.split('class="btn tile"').length > 4 ? ' four' : '') + '" style="margin-top:' + (main ? 10 : 0) + 'px">' + tiles + '</div>';
-  const recs = Core.alive(DOC.recs).filter((r) => r.cat === id && !r.slot).sort((a, b) => (a.date + (a.time || '') > b.date + (b.time || '') ? -1 : 1));
   if (recs.length) {
     h += '<div class="sec-h" style="margin-top:24px"><h2>Последние записи</h2>' + (recs.length > 4 ? '<button type="button" class="more" data-a="cat-hist" data-id="' + id + '">Все</button>' : '') + '</div>'
       + '<div class="rows">' + recs.slice(0, 4).map((r) => recRow(r, cat, true)).join('') + '</div>';
@@ -48,7 +49,7 @@ function catBody(id) {
 }
 ACT.noop = () => {};
 ACT['done-close'] = (el) => { closeSheet(true); markDone(el.dataset.id); };
-ACT.skip = (el) => { closeSheet(true); markDone(el.dataset.id, todayStr(), { skip: 1, time: '' }); };
+ACT.skip = (el) => { closeSheet(true); skipDue(el.dataset.id); };
 ACT['cat-hist'] = (el) => { closeSheet(true); VIEW.hist = el.dataset.id; VIEW.histMax = 60; go('hist'); };
 ACT['course-end'] = async (el) => {
   const cat = DOC.cats[el.dataset.id], today = todayStr();
@@ -59,12 +60,12 @@ ACT['course-new'] = (el) => sheetCatEdit(el.dataset.id, null, true);
 
 // перенести ближайший срок
 ACT.move = (el) => {
-  const id = el.dataset.id, today = todayStr();
+  const id = el.dataset.id, today = todayStr(), grid = ((DOC.cats[id] || {}).sch || {}).from === 'plan';
   const quick = [[1, 'Завтра'], [3, 'Через 3 дня'], [7, 'Через неделю'], [14, 'Через 2 недели']];
   openSheet({
     title: 'Перенести',
     form: { date: Core.addDays(today, 1), id },
-    body: (f) => '<p class="lead">Ближайший срок сдвинется, остальные посчитаются от него.</p><div class="chips" style="margin-bottom:14px">'
+    body: (f) => '<p class="lead">' + (grid ? 'Сдвинется только ближайший срок, остальные останутся по графику.' : 'Ближайший срок сдвинется, остальные посчитаются от него.') + '</p><div class="chips" style="margin-bottom:14px">'
       + quick.map(([n, t]) => '<button type="button" class="chip txt" data-a="move-q" data-n="' + n + '"><span>' + t + '</span></button>').join('') + '</div>'
       + '<div class="fgroup"><div class="frow"><label>Или на дату</label>' + fDate('date', f.date, 'min="' + today + '"') + '</div></div>',
     foot: () => '<button type="button" class="btn pri wide" data-a="move-ok">Перенести</button>',
@@ -74,6 +75,7 @@ ACT['move-q'] = (el) => { const f = topForm(); closeSheet(true); moveDue(f.id, C
 ACT['move-ok'] = () => {
   const f = topForm();
   if (!Core.isDate(f.date)) { toast('Выберите дату'); return; }
+  if (f.date < todayStr()) { toast('Перенести можно на сегодня или позже'); return; }
   closeSheet(true); moveDue(f.id, f.date);
 };
 
@@ -107,7 +109,7 @@ ACT['rec-save'] = () => {
   if (!Core.isDate(f.date)) { toast('Выберите дату'); return; }
   if (f.date > today) { toast('Запись — это то, что уже сделано. Выберите сегодня или день раньше'); return; }
   const rec = { id: f.id, cat: f.cat, date: f.date, time: Core.isTime(f.time) ? f.time : '', what: f.what.trim(), dose: f.dose.trim(), note: f.note.trim() };
-  if (f.slot) rec.slot = f.slot;
+  if (f.slot && f.slot.slice(0, 10) === f.date) rec.slot = f.slot; // перенесли на другой день — это уже не тот приём
   if (f.skip) rec.skip = 1;
   const isNew = f.isNew, name = DOC.cats[f.cat].name;
   closeSheet(true);
@@ -171,11 +173,13 @@ function sheetCatEdit(id, preset, restart) {
 ACT['cat-new'] = (el) => sheetCatEdit(null, el.dataset.p !== undefined ? PRESETS[+el.dataset.p] : null);
 ACT['cat-edit'] = (el) => sheetCatEdit(el.dataset.id);
 
+const everyWord = (u, n) => Core.plural(n, u === 'w' ? ['Каждую', 'Каждые', 'Каждые'] : ['Каждый', 'Каждые', 'Каждые']);
+const nextStart = (f, old, n) => Core.nextDue({ sch: { t: 'every', n, unit: f.unit, from: f.from, start: old.sch.start }, nx: old.nx }, IDX.last[f.id]);
 function catEditBody(f) {
   const c = colorVal(f.color) || COLOR.pink, mcol = f.mcSame ? c : colorVal(f.mc) || c, n = Math.max(1, parseInt(f.n, 10) || 1);
   const old = f.isNew ? null : DOC.cats[f.id];
   if (old && old.sch && old.sch.t === 'every' && !f.startTouched && f.mode === 'every') { // дату не трогали — показываем, какой она станет
-    f.start = Core.nextDue({ sch: { t: 'every', n, unit: f.unit, from: f.from, start: old.sch.start }, nx: old.nx }, IDX.last[f.id]);
+    f.start = nextStart(f, old, n);
   }
   let h = '<div class="look"><button type="button" class="badge lg" style="--c:' + c + '" data-a="icon-toggle" aria-label="Выбрать значок">' + icon(f.icon) + '</button>'
     + '<input class="inp" type="text" data-f="name" value="' + esc(f.name) + '" placeholder="Название" maxlength="60" autocomplete="off" autocapitalize="sentences"></div>';
@@ -193,8 +197,8 @@ function catEditBody(f) {
     + '<div class="frow"><label>Доза</label>' + fInput('dose', f.dose, 'Например, 1 таблетка', 'maxlength="60"') + '</div></div>';
   h += '<div class="fl">Как часто</div>' + fSeg('mode', f.mode, [['every', 'Регулярно'], ['course', 'Курс'], ['none', 'Когда нужно']]);
   if (f.mode === 'every') {
-    h += '<div class="fgroup"><div class="frow"><label>' + (f.unit === 'w' ? Core.plural(n, ['Каждую', 'Каждые', 'Каждые']) : Core.plural(n, ['Каждый', 'Каждые', 'Каждые'])) + '</label>'
-      + '<input type="number" class="num" data-f="n" data-re value="' + esc(f.n) + '" min="1" max="999" inputmode="numeric" aria-label="Сколько">'
+    h += '<div class="fgroup"><div class="frow"><label>' + everyWord(f.unit, n) + '</label>'
+      + '<input type="number" class="num" data-f="n" value="' + esc(f.n) + '" min="1" max="999" inputmode="numeric" aria-label="Сколько">'
       + '<span class="sel" style="flex:none"><select data-f="unit" data-re aria-label="Единица">' + ['d', 'w', 'm', 'y'].map((u) => '<option value="' + u + '"' + (u === f.unit ? ' selected' : '') + '>' + Core.plural(n, UNIT_WORDS[u]) + '</option>').join('') + '</select></span></div>'
       + '<div class="frow"><label>' + (f.isNew ? 'Первый раз' : 'Ближайший раз') + '</label>' + fDate('start', f.start, 'data-touch="startTouched"') + '</div>'
       + '<div class="frow"><label>Отсчёт</label><span class="sel"><select data-f="from" data-re><option value="done"' + (f.from === 'done' ? ' selected' : '') + '>от дня, когда сделали</option><option value="plan"' + (f.from === 'plan' ? ' selected' : '') + '>строго по календарю</option></select></span></div></div>'
@@ -220,6 +224,19 @@ function catEditBody(f) {
     if (f.remOn && !Push.on()) h += '<p class="fhint">Чтобы напоминания приходили, включите их в «Настройках» — на каждом телефоне отдельно.</p>';
   }
   return h;
+}
+// число в «Каждые N…» меняется — обновить слова и дату на месте: полная перерисовка съела бы нажатие на «Сохранить»
+function everyLive(t, f) {
+  const sh = t.closest('.sheet-wrap'), n = Math.max(1, parseInt(f.n, 10) || 1), old = f.isNew ? null : DOC.cats[f.id];
+  const row = t.closest('.frow'), sel = sh && $('select[data-f="unit"]', sh), inp = sh && $('input[data-f="start"]', sh);
+  if (!row || !sel || !inp) return;
+  $('label', row).textContent = everyWord(f.unit, n);
+  for (const o of sel.options) o.textContent = Core.plural(n, UNIT_WORDS[o.value]);
+  if (old && old.sch && old.sch.t === 'every' && !f.startTouched) {
+    f.start = nextStart(f, old, n);
+    inp.value = f.start || '';
+    inp.previousSibling.textContent = dtLabel('date', f.start) || inp.dataset.ph;
+  }
 }
 ACT['icon-toggle'] = () => { const f = topForm(); f.pick = !f.pick; sheetRender(); };
 ACT['set-icon'] = (el) => { const f = topForm(); if (!f.mk || f.mk === MARK_BY_ICON[f.icon]) f.mk = ''; /* значок календаря шёл за большим — пусть идёт и дальше */ f.icon = el.dataset.v; f.pick = false; sheetRender(); $('.sheet-b', SHEETS[SHEETS.length - 1].el).scrollTop = 0; };

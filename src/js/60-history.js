@@ -3,6 +3,7 @@ SCREENS.hist = () => {
   const today = todayStr(), cats = Core.cats(DOC);
   const visits = Core.alive(DOC.visits); // визиты больше не заводятся, прежние — здесь, и прошедшие, и будущие
   if (VIEW.hist !== 'all' && VIEW.hist !== 'visits' && !(DOC.cats[VIEW.hist] && !DOC.cats[VIEW.hist].d)) VIEW.hist = 'all';
+  if (VIEW.hist === 'visits' && !visits.length) VIEW.hist = 'all'; // удалили последний визит
   let h = '<header class="top"><div><h1>История</h1></div></header>';
   const chip = (id, name, on) => '<button type="button" class="chip txt' + (on ? ' on' : '') + '" data-a="hist-f" data-id="' + id + '"><span>' + esc(name) + '</span></button>';
   if (cats.length) {

@@ -153,13 +153,17 @@ ACT.export = () => exportFile();
 ACT.import = () => {
   const inp = document.createElement('input');
   inp.type = 'file'; inp.accept = 'application/json,.json';
+  inp.style.display = 'none';
+  document.body.appendChild(inp); // на iPhone поле вне страницы может не сообщить о выборе файла
+  inp.addEventListener('cancel', () => inp.remove());
   inp.addEventListener('change', async () => {
+    inp.remove();
     const file = inp.files && inp.files[0];
     if (!file) return;
     const doc = parseBackup(await file.text());
     if (!doc) { toast('Это не копия Buskoved'); return; }
     const n = Core.alive(doc.recs).length, c = Core.cats(doc).length, v = Core.alive(doc.visits).length;
-    const ok = await ask({ title: 'Восстановить из копии?', text: 'В файле: категорий — ' + c + ', записей — ' + n + (v ? ', визитов — ' + v : '') + '. Они добавятся к тому, что есть сейчас; ничего не удалится.', ok: 'Восстановить' });
+    const ok = await ask({ title: 'Восстановить из копии?', text: 'В файле: категорий — ' + c + ', записей — ' + n + (v ? ', визитов — ' + v : '') + '. Они добавятся к тому, что есть сейчас, удалённые вернутся; ничего не удалится.', ok: 'Восстановить' });
     if (ok) { closeSheet(true); importDoc(doc); toast('Готово — записи из копии добавлены'); }
   });
   inp.click();

@@ -3,6 +3,7 @@ let TAB = store.get('tab', 'today');
 const VIEW = { month: '', tday: '', hist: 'all', histMax: 60 }; // tday — день, открытый в «Сегодня» ('' — сегодня)
 const SCREENS = {};  // имя вкладки → функция, которая возвращает разметку экрана
 const ACT = {};      // имя действия (data-a) → обработчик
+let DRAWN = '';      // какой был день, когда рисовали экран
 const AFTER = [];    // что сделать сразу после перерисовки экрана (плавные переходы)
 const TABS = [['today', 'Сегодня', 'paw'], ['cal', 'Календарь', 'calendar'], null, ['hist', 'История', 'list'], ['set', 'Настройки', 'gear']];
 const VISIT_CAT = { icon: 'steth', color: 'snow', name: 'Визит к ветеринару' }; // визиты остались только в «Истории» (решение от 20.12.2026)
@@ -20,6 +21,7 @@ function render() {
     return;
   }
   if (!SCREENS[TAB]) TAB = 'today';
+  DRAWN = todayStr();
   app.className = '';
   app.innerHTML = SCREENS[TAB]();
   for (const f of AFTER) f();
@@ -44,6 +46,7 @@ ACT.tab = (el) => {
   const id = el.dataset.id;
   if (id === 'today' && TAB === 'today' && VIEW.tday && VIEW.tday !== todayStr()) { ACT['t-today'](); return; }
   if (id === 'today') VIEW.tday = '';
+  if (id === TAB && id === 'cal') { ACT['cal-today'](); return; } // лист начинается год назад — возвращаем к сегодня, а не в его начало
   if (id === TAB) { window.scrollTo({ top: 0, behavior: REDUCED() ? 'auto' : 'smooth' }); return; }
   if (id === 'cal') VIEW.month = (VIEW.tday || todayStr()).slice(0, 7);
   go(id);
@@ -145,6 +148,7 @@ function slide(dir, to) {
 (() => {
   let s = null;
   document.addEventListener('touchstart', (e) => {
+    if (s) pgClear(s.panes); // добавился второй палец — убрать соседей, иначе лента осталась бы сдвинутой
     s = null;
     if (SLIDING || SHEETS.length || e.touches.length !== 1 || !e.target.closest) return;
     const z = zonesOf(TAB).find((x) => e.target.closest(x.area));
@@ -234,7 +238,10 @@ function closeSheet(all) {
   sh.el.style.pointerEvents = 'none';
   setTimeout(() => sh.el.remove(), REDUCED() ? 0 : 340);
   if (sh.opts.onClose) sh.opts.onClose();
-  if (!SHEETS.length) document.documentElement.classList.remove('lock');
+  if (!SHEETS.length) {
+    document.documentElement.classList.remove('lock');
+    if (started() && DRAWN && DRAWN !== todayStr()) render(); // пока окно было открыто, наступил новый день
+  }
   if (all && SHEETS.length) closeSheet(true);
 }
 ACT['sheet-close'] = () => closeSheet();
@@ -322,6 +329,7 @@ function onField(e) {
   if (t.dataset.i !== undefined) { form[f] = form[f].slice(); form[f][+t.dataset.i] = v; } else form[f] = v;
   if (t.dataset.touch) form[t.dataset.touch] = true;
   if (t.type === 'color') { colorLive(t, form); return; }
+  if (f === 'n') { everyLive(t, form); return; }
   if (t.parentNode.classList.contains('dt')) { // свой текст поверх поля даты или времени
     const lab = dtLabel(t.type, v);
     t.parentNode.classList.toggle('empty', !lab);

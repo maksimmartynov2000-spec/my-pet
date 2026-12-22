@@ -4,9 +4,8 @@ setBadge();
 Splash.ready();
 
 // ---------- обмен с сервером и смена дня ----------
-let lastDay = todayStr(); // какой день был, когда экран рисовали
 function wake() {
-  if (todayStr() !== lastDay) { lastDay = todayStr(); if (!SHEETS.length) render(); setBadge(); }
+  if (started() && todayStr() !== DRAWN) { if (!SHEETS.length && !SLIDING) render(); setBadge(); } // открыто окно — перерисует closeSheet
   Sync.run();
 }
 setTimeout(() => { Sync.run(); Push.refresh(); }, 400);

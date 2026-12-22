@@ -8,7 +8,7 @@ function ringHtml(p, inner) {
 function dotsHtml(m) {
   if (!m) return '<span class="dots"></span>';
   const seen = new Set(), out = [];
-  for (const x of m.done) if (!seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i style="--c:' + markColor(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
+  for (const x of m.done) if (!x.rec.skip && !seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i style="--c:' + markColor(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
   for (const x of m.plan) if (!x.missed && !seen.has(x.cat.id)) { seen.add(x.cat.id); out.push('<i class="pl" style="--c:' + markColor(x.cat) + '">' + markSvg(markOf(x.cat)) + '</i>'); }
   return '<span class="dots">' + out.slice(0, 3).join('') + '</span>';
 }
@@ -98,15 +98,16 @@ function dayLists(d, m, today) {
     }
   }
   // приёмы курса, отмеченные в день, когда больше нечего отмечать, — тоже галочками
-  const shown = new Set(m.plan.filter((x) => x.course).map((x) => x.cat.id));
-  list += m.done.filter((x) => x.rec.slot && !shown.has(x.cat.id)).map((x) => taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.rec), time: x.rec.slot.slice(11), go: 'dose', slot: x.rec.slot, done: true })).join('');
+  // (и отмеченные по прежнему расписанию, если время приёмов потом поменяли)
+  const shown = new Set(m.plan.filter((x) => x.course).flatMap((x) => Core.slotsOn(x.cat, d).map((sl) => x.cat.id + sl)));
+  list += m.done.filter((x) => x.rec.slot && !shown.has(x.cat.id + x.rec.slot)).map((x) => taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.rec), time: x.rec.slot.slice(11), go: 'dose', slot: x.rec.slot, done: true })).join('');
   const recs = m.done.filter((x) => !x.rec.slot);
   return { tasks: list, recs: recs.map((x) => recRow(x.rec, x.cat)).join(''), nRecs: recs.filter((x) => !x.rec.skip).length };
 }
 function otherDay(d, today) {
   const m = Core.marks(DOC, IDX, d, d, today)[d] || { done: [], plan: [], visits: [] };
   const L = dayLists(d, m, today), n = Core.diff(d, today), past = n < 0;
-  const plan = m.plan.length, doses = m.done.filter((x) => x.rec.slot).length, done = L.nRecs + doses;
+  const plan = m.plan.reduce((k, x) => k + (x.course ? x.left : 1), 0), doses = m.done.filter((x) => x.rec.slot).length, done = L.nRecs + doses;
   let ring, title, sub;
   if (past) {
     ring = ringHtml(done ? (plan ? done / (done + plan) : 1) : 0, done ? '<b>' + done + '</b>' : icon('paw'));
@@ -149,7 +150,7 @@ SCREENS.today = () => {
   const today = todayStr(), d = shownDay();
   const pet = (DOC.pet.name || '').trim(), n = Core.diff(d, today);
   const name = n === 0 ? 'Сегодня' : n === 1 ? 'Завтра' : n === -1 ? 'Вчера' : Core.dayMonth(d);
-  const eye = Core.WD_FULL[Core.weekday(d)] + (Math.abs(n) <= 1 ? ', ' + Core.dateText(d, today) : d.slice(0, 4) !== today.slice(0, 4) ? ', ' + d.slice(0, 4) : '');
+  const eye = Math.abs(n) === 1 ? Core.WD_SHORT[Core.weekday(d)] + ', ' + Core.dateText(d, today) : Core.WD_FULL[Core.weekday(d)] + (n === 0 ? ', ' + Core.dateText(d, today) : d.slice(0, 4) !== today.slice(0, 4) ? ', ' + d.slice(0, 4) : '');
   let h = '<header class="top"><div><div class="eyebrow">' + eye + '</div><h1' + (n ? ' class="dh"' : '') + '>' + name + '</h1></div><div class="top-r">'
     + (n ? '<button type="button" class="btn sm" data-a="t-today">Сегодня</button>' : '') + petBtn(pet) + '</div></header>';
   return h + '<div class="pager">' + weekHtml(d, today) + '</div><div class="pager"><div class="swipe" id="tswipe">' + dayBody(d) + '</div></div>';
@@ -169,7 +170,8 @@ function dayBody(d) {
   const soon = a.soon.filter((x) => !x.visit);
   const dosesLeft = a.doses.filter((x) => !x.rec).length;
   const left = a.due.length + dosesLeft;
-  const doneRecs = a.done.filter((r) => !r.slot);
+  const nowSlots = new Set(a.doses.map((x) => x.cat.id + x.slot));
+  const doneRecs = a.done.filter((r) => !r.slot || !nowSlots.has(r.cat + r.slot)); // приёмы по прежнему расписанию — тоже в «Сделано»
   const doneN = doneRecs.filter((r) => !r.skip).length + (a.doses.length - dosesLeft);
   const total = left + doneN;
   let title, sub, ring;
@@ -222,6 +224,7 @@ function bannerHtml() {
 ACT['hint-x'] = (el) => { store.set(el.dataset.id, true); render(); };
 
 ACT.done = (el) => {
+  if (el.classList.contains('on')) return; // второе касание подряд — не вторая запись
   el.classList.add('on', 'pop');
   setTimeout(() => markDone(el.dataset.id, el.dataset.d || undefined), REDUCED() ? 0 : 260);
 };

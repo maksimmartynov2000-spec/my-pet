@@ -16,7 +16,7 @@ const started = () => !!store.get('started', false);
 
 function commit(silent) {
   DOC = Core.clean(DOC); // один и тот же вид записи на всех устройствах и на сервере
-  store.set('doc', DOC);
+  if (!store.set('doc', DOC)) toast('Не получилось сохранить: на телефоне нет места', { ms: 6000 });
   IDX = Core.index(DOC);
   store.set('dirty', true);
   Sync.soon();
@@ -94,11 +94,24 @@ function markDone(catId, date, extra) {
   putRec(rec, (rec.skip ? 'Пропущено: ' : 'Отмечено: ') + cat.name);
   return rec;
 }
+// «Пропустить»: следующий срок — тот, что идёт за пропущенным. Обычный расчёт (от даты отметки) этого не даёт, если пропускают
+// заранее или сильно позже: срок остался бы прежним или перескочил лишний раз. Тогда закрепляем его, как при переносе.
+function skipDue(catId) {
+  const cat = DOC.cats[catId], today = todayStr(), due = cat && Core.nextDue(cat, IDX.last[catId]);
+  if (!due) return;
+  const first = due > today ? due : today;
+  const next = (Core.occurrences(cat, IDX.last[catId], first, Core.step(first, cat.sch, 2), today)[1] || {}).date;
+  markDone(catId, today, { skip: 1, time: '' });
+  const c = Object.assign({}, DOC.cats[catId]);
+  if (c.nx && c.nx.for === today) delete c.nx;
+  if (next && Core.nextDue(c, today) !== next) c.nx = { date: next, for: today };
+  if (Core.canon(c) !== Core.canon(DOC.cats[catId])) putCat(c);
+}
 function toggleDose(catId, slot) {
   const taken = (IDX.slots[catId] || {})[slot];
   if (taken) { delRec(taken.id, null); return false; }
   const cat = DOC.cats[catId];
-  putRec({ id: newId(), cat: catId, date: slot.slice(0, 10), time: nowTime(), what: cat.what || '', dose: cat.dose || '', note: '', slot }, null);
+  putRec({ id: newId(), cat: catId, date: slot.slice(0, 10), time: slot.slice(0, 10) === todayStr() ? nowTime() : slot.slice(11), what: cat.what || '', dose: cat.dose || '', note: '', slot }, null);
   return true;
 }
 function moveDue(catId, date) {
@@ -300,9 +313,22 @@ function parseBackup(text) {
     return Core.clean(j.doc);
   } catch (e) { return null; }
 }
-function importDoc(doc) { // объединяет: ничего из текущего журнала не пропадает
+// Объединяет: из текущего журнала ничего не пропадает, а удалённое, которое есть в копии, возвращается.
+function importDoc(doc) {
   store.set('backup', { at: Date.now(), doc: DOC });
-  DOC = Core.merge(DOC, doc);
+  const was = DOC;
+  DOC = Core.merge(was, doc);
   bumpU();
+  for (const k of ['cats', 'recs', 'visits']) {
+    for (const [id, x] of Object.entries(DOC[k])) {
+      if (!x.d) continue;
+      const a = was[k][id], b = doc[k][id], keep = a && !a.d ? a : b && !b.d ? b : null; // где запись жива — ту и оставляем
+      if (keep) DOC[k][id] = Object.assign({}, keep, { u: stamp() });
+    }
+  }
+  const pet = {}; // кличка на новом телефоне введена позже копии — день рождения и заметку всё равно берём из неё
+  for (const f of ['name', 'birth', 'note']) if (!DOC.pet[f] && (was.pet[f] || doc.pet[f])) pet[f] = was.pet[f] || doc.pet[f];
+  if (Object.keys(pet).length) DOC.pet = Object.assign({}, DOC.pet, pet, { u: stamp() });
+  store.set('pushed', 0); // записи из копии старые — без этого они не ушли бы на второй телефон
   commit();
 }

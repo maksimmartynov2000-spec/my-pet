@@ -72,8 +72,8 @@ function calYears(fromM, toM) {
       h += '<button type="button" class="ym' + (ym === now ? ' cur' : '') + '" data-a="cal-month" data-m="' + ym + '" aria-label="' + Core.MONTHS[mo - 1] + ' ' + y + '"><b>' + Core.MONTHS[mo - 1] + '</b><span class="mg">';
       for (let i = 0; i < lead; i++) h += '<i></i>';
       for (let i = 0; i < len; i++) {
-        const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today);
-        h += '<i class="' + ('md' + (d === today ? ' now' : '') + p.cls + (m && m.done.length ? ' done' : '')) + '"' + (p.style || (m && m.done.length ? ' style="--c:' + markColor(m.done[0].cat) + '"' : '')) + '>' + (i + 1) + '</i>';
+        const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today), dn = m && m.done.find((x) => !x.rec.skip);
+        h += '<i class="' + ('md' + (d === today ? ' now' : '') + p.cls + (dn ? ' done' : '')) + '"' + (p.style || (dn ? ' style="--c:' + markColor(dn.cat) + '"' : '')) + '>' + (i + 1) + '</i>';
       }
       for (let i = lead + len; i < 42; i++) h += '<i></i>'; // всегда 6 недель: месяцы одной высоты
       h += '</span></button>';
