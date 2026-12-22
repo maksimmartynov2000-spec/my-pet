@@ -8,7 +8,7 @@ const AFTER = [];    // что сделать сразу после перери
 const TABS = [['today', 'Сегодня', 'paw'], ['cal', 'Календарь', 'calendar'], null, ['hist', 'История', 'list'], ['set', 'Настройки', 'gear']];
 const VISIT_CAT = { icon: 'steth', color: 'snow', name: 'Визит к ветеринару' }; // визиты остались только в «Истории» (решение от 20.12.2026)
 
-const badgeHtml = (cat, cls) => '<span class="badge' + (cls ? ' ' + cls : '') + '" style="--c:' + colorOf(cat) + '">' + icon(cat.icon) + '</span>';
+const badgeHtml = (cat, cls) => '<span class="badge' + (cls ? ' ' + cls : '') + (isPale(colorOf(cat)) ? '' : ' dk') + '" style="--c:' + colorOf(cat) + '">' + icon(cat.icon) + '</span>';
 const subOf = (x) => [x.what, x.dose].filter(Boolean).map(esc).join(' · ');
 const days = (n) => n + ' ' + Core.plural(n, ['день', 'дня', 'дней']);
 
@@ -241,6 +241,7 @@ function closeSheet(all) {
   if (!SHEETS.length) {
     document.documentElement.classList.remove('lock');
     if (started() && DRAWN && DRAWN !== todayStr()) render(); // пока окно было открыто, наступил новый день
+    setTimeout(() => updTick(true), REDUCED() ? 50 : 400); // ждала новая версия — включится, когда окно уехало
   }
   if (all && SHEETS.length) closeSheet(true);
 }

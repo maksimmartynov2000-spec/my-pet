@@ -45,5 +45,6 @@ const COLOR = Object.fromEntries(COLORS.map((c) => [c[0], c[1]]));
 // цвет — ключ из COLORS или свой «#RRGGBB» (выбран в палитре телефона)
 const colorVal = (v) => (typeof v === 'string' && (COLOR[v] || (/^#[0-9a-f]{6}$/i.test(v) ? v : ''))) || '';
 const colorOf = (cat) => colorVal(cat && cat.color) || COLOR.pink;
+const isPale = (hex) => { const n = parseInt(hex.slice(1), 16); return (n >> 16) * 0.3 + (n >> 8 & 255) * 0.59 + (n & 255) * 0.11 > 138; }; // на светлой плитке значок тёмный, на тёмной — кремовый
 // цвет значка в календаре: свой (mc) или как у категории
 const markColor = (cat) => colorVal(cat && cat.mc) || colorOf(cat);

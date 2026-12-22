@@ -170,7 +170,7 @@ ACT.import = () => {
 };
 
 // ---------- знакомство ----------
-SCREENS.intro = () => '<div class="intro fade-in"><div class="art">' + icon('paw') + '</div><h1>Buskoved</h1>'
+SCREENS.intro = () => '<div class="intro fade-in"><div class="art"><img src="icon-512.png" alt=""></div><h1>Buskoved</h1>'
   + '<p class="lead">Прививки, таблетки, мытьё и любой уход — в одном календаре. Ничего не забудется.</p>'
   + '<div class="stack"><input class="inp big" type="text" data-f="name" value="' + esc(INTRO.name) + '" placeholder="Как зовут питомца?" maxlength="40" autocomplete="off" autocapitalize="words" data-enter="intro-go">'
   + '<button type="button" class="btn pri wide" data-a="intro-go">Начать</button>'

@@ -200,9 +200,11 @@ if (!PART && !process.argv.includes('quick')) {
   if (part('view', 'Вид на разных экранах')) for (const [name, w, h] of QUICK ? SIZES.slice(0, 2) : SIZES) {
     const { ctx, page } = await open({ w, h, doc: demo(), clock: true, dpr: name === 'iphone15' ? 2 : 1 });
     await audit(page, name + ' «Сегодня»'); await shot(page, name + '-today'); await shot(page, name + '-today-full', true);
+    ok(await page.evaluate(() => { const b = document.querySelector('#backdrop'), r = b.getBoundingClientRect(), cs = getComputedStyle(b); return r.left <= 0 && r.top <= 0 && r.right >= innerWidth && r.bottom >= innerHeight && cs.position === 'fixed' && /^url\("data:image/.test(cs.backgroundImage) && parseFloat(cs.backgroundSize) >= innerWidth - 1; }), name + ': пол с тёплым светом — во весь экран');
     await tab(page, 'cal'); await tap(page, '[data-a="cal-mode"][data-id="y"]', 400); await audit(page, name + ' «Календарь», вид «Год»'); await shot(page, name + '-cal-year');
     await tap(page, '[data-a="cal-mode"][data-id="m"]', 400); await audit(page, name + ' «Календарь»'); await shot(page, name + '-cal');
     ok(await page.locator('.cd').count() >= 35 && await page.locator('.cd.now').count() === 1 && await page.locator('.cd.plan').count() >= 5, name + ': в календаре месяц, сегодня и запланированные дни');
+    ok(await page.evaluate(() => { const a = getComputedStyle(document.querySelector('#backdrop')), b = getComputedStyle(document.querySelector('.cal-head'), '::before'); return a.backgroundImage === b.backgroundImage && a.backgroundSize === b.backgroundSize && document.querySelector('.cal-head').getBoundingClientRect().top === 0; }), name + ': шапка календаря — тот же пол, без шва');
     ok(await page.locator('.cal-day').count() === 0, name + ': под календарём нет списка дня');
     ok(await page.evaluate(() => {
       const now = todayStr().slice(0, 7), sec = document.querySelector('.cal-m[data-m="' + now + '"]'), hd = document.querySelector('.cal-head').getBoundingClientRect();
@@ -262,7 +264,7 @@ if (!PART && !process.argv.includes('quick')) {
     ok(await page.locator('.intro').count() === 1 && await page.locator('#tabs').isHidden(), 'первый запуск — знакомство, нижнего меню нет');
     await page.fill('.intro input', 'Барсик');
     await tap(page, '[data-a="intro-go"]');
-    ok(await has(page, '.empty', 'Начнём с первой категории') && await page.locator('#tabs').isVisible(), 'после знакомства — «Сегодня» с готовыми названиями');
+    ok(await has(page, '.empty', 'Начнём с первой категории') && await page.locator('#tabs').isVisible() && await page.locator('.empty .art.yarn').count() === 1, 'после знакомства — «Сегодня» с готовыми названиями');
     ok(await page.evaluate(() => DOC.pet.name === 'Барсик' && DOC.set.tz === 'Asia/Makassar'), 'кличка и часовой пояс записаны');
     // пустой «Сегодня» тоже листается: по экрану — на день, по неделе — на неделю
     await swipe(page, 330, 560, 60);
@@ -303,6 +305,9 @@ if (!PART && !process.argv.includes('quick')) {
 
     await tap(page, '.task .go', 700);
     ok(!(await has(page, '#toast.on', 'Отмечено')) && await page.locator('#toast [data-a="undo"]').count() === 0 && await has(page, '.hero', 'Всё сделано'), 'галочка — без всплывающей строки «Отменить», итог дня «Всё сделано»');
+    await page.waitForTimeout(500);
+    ok(await page.evaluate(() => { const r = document.querySelector('.ring'); return r.classList.contains('full') && !r.classList.contains('part') && +r.style.getPropertyValue('--p') === 1; }), 'клубок докатился: нитка замкнула кольцо дня');
+    ok(await page.evaluate(() => COLORS.every((c) => /class="badge( sm)?( dk)?"/.test(badgeHtml({ color: c[0], icon: 'pill' }))) && isPale('#FFD173') && !isPale('#8E5F48')), 'на тёмных цветах значок категории кремовый, на светлых — тёмный');
     const due3 = await page.evaluate(() => Core.dateText(Core.addMonths(todayStr(), 3), todayStr()));
     ok(await has(page, 'section:has-text("Впереди") .row', due3), 'следующий срок — через 3 месяца (' + due3 + ')');
     ok(await has(page, 'section:has-text("Сделано сегодня") .row', 'От глистов'), 'отметка видна в «Сделано сегодня»');
@@ -763,24 +768,63 @@ if (!PART && !process.argv.includes('quick')) {
   if (part('upd', 'Самообновление')) {
     const { ctx, page } = await open({ doc: demo() });
     await page.waitForTimeout(2000);
+    const at = (b) => page.waitForFunction((x) => window.__upd && window.__upd.build === x, b, { timeout: 6000 }).then(() => true, () => false);
+    const build = () => page.evaluate(() => window.__upd.build);
     ok(await page.evaluate(() => window.__upd.on && window.__upd.found === null), 'та же сборка — ничего не происходит');
     put('2026-01-02·bbbbbbbb', '2');
-    await page.evaluate(() => window.__upd.check());
-    await page.waitForFunction(() => window.__upd && window.__upd.build === '2026-01-02·bbbbbbbb', null, { timeout: 6000 }).catch(() => {});
-    ok(await page.evaluate(() => window.__upd.build) === '2026-01-02·bbbbbbbb', 'новая сборка, человек свободен — обновилось само');
+    await tap(page, '.wd[data-d="' + await page.evaluate(() => Core.addDays(Core.addDays(todayStr(), -Core.weekday(todayStr())), Core.weekday(todayStr()) ? 0 : 1)) + '"]', 700);
+    const day = await page.evaluate(() => { window.scrollTo(0, 60); return [shownDay(), window.scrollY]; });
+    await page.evaluate(() => window.__upd.check()); await page.waitForTimeout(900);
+    ok(await build() === '2026-01-01·aaaaaaaa' && await page.evaluate(() => window.__upd.ready), 'новая сборка есть, но человек только что трогал экран — не мешаем');
+    await page.evaluate(() => { window.__upd.idle(); window.__upd.tick(); });
+    ok(await at('2026-01-02·bbbbbbbb'), 'никто не трогает экран — обновилось само');
     await page.waitForTimeout(700);
     ok(!/[?&]v=/.test(page.url()) && await has(page, '#toast', 'Обновлено до версии 2'), 'адрес чистый, сказано «Обновлено до версии 2»');
+    ok(await page.evaluate(() => [shownDay(), window.scrollY]).then((x) => x.join() === day.join()), 'после обновления — тот же день и то же место на экране');
+    await tab(page, 'today');
     await tap(page, '.task[data-id="cat02"]'); await tap(page, '.sheet-wrap.on [data-a="cat-edit"]');
     await page.fill('.sheet-wrap.on [data-f="what"]', 'пишу');
     put('2026-01-03·cccccccc', '3');
-    await page.evaluate(() => window.__upd.check()); await page.waitForTimeout(600);
-    ok(await page.evaluate(() => window.__upd.build) === '2026-01-02·bbbbbbbb' && await page.isVisible('#updbar'), 'открыто окно — не перезагрузилось, показана плашка');
-    ok(await has(page, '#updbar', 'Вышла версия 3'), 'на плашке — «Вышла версия 3»');
-    await shot(page, 'updbar');
-    await page.click('#updbar [data-upd="go"]');
-    await page.waitForFunction(() => window.__upd && window.__upd.build === '2026-01-03·cccccccc', null, { timeout: 6000 }).catch(() => {});
-    ok(await page.evaluate(() => window.__upd.build === '2026-01-03·cccccccc' && Core.cats(DOC).length === 8), '«Обновить» — обновилось, журнал на месте');
+    await page.evaluate(() => window.__upd.check()); await page.evaluate(() => { window.__upd.idle(); window.__upd.tick(); window.__upd.tick(true); }); await page.waitForTimeout(700);
+    ok(await build() === '2026-01-02·bbbbbbbb' && await page.inputValue('.sheet-wrap.on [data-f="what"]') === 'пишу', 'открыто окно — не перезагрузилось, набранное на месте');
+    ok(await page.locator('#updbar').count() === 0 && !(await has(page, 'body', 'Вышла версия')), 'никаких плашек про обновление');
+    await closeAll(page);
+    ok(await at('2026-01-03·cccccccc') && await page.evaluate(() => Core.cats(DOC).length === 8), 'окно закрыли — новая версия включилась сама, журнал на месте');
+    await page.waitForTimeout(500);
+    put('2026-01-04·dddddddd', '4');
+    await page.evaluate(() => window.__upd.check()); await page.waitForTimeout(300);
+    ok(await build() === '2026-01-03·cccccccc', 'новая сборка ждёт, пока на экран смотрят');
+    await page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+    ok(await at('2026-01-04·dddddddd'), 'приложение свернули — новая версия включилась');
     await ctx.close();
+    // со служебным файлом: новая версия скачивается заранее и включается даже без связи; открытие — сразу из копии
+    put('2026-01-05·eeeeeeee', '5');
+    const W = await open({ doc: demo(), sw: true }), wp = W.page;
+    const atW = (b) => wp.waitForFunction((x) => window.__upd && window.__upd.build === x, b, { timeout: 6000 }).then(() => true, () => false);
+    await wp.evaluate(() => navigator.serviceWorker.ready); await wp.waitForTimeout(700); await wp.reload(); await wp.waitForTimeout(400);
+    put('2026-01-06·ffffffff', '6');
+    await tap(wp, '.task[data-id="cat02"]');
+    await wp.evaluate(() => window.__upd.check()); await wp.waitForTimeout(500);
+    ok(await wp.evaluate(() => window.__upd.ready), 'новая версия скачалась в фоне, пока открыто окно');
+    await W.ctx.setOffline(true);
+    await closeAll(wp);
+    ok(await atW('2026-01-06·ffffffff'), 'связи уже нет, а скачанная версия включилась');
+    await wp.waitForTimeout(500);
+    await W.ctx.setOffline(false);
+    put('2026-01-07·gggggggg', '7');
+    await wp.reload(); await wp.waitForTimeout(700);
+    ok(await wp.evaluate(() => window.__upd.build) === '2026-01-06·ffffffff', 'запуск — сразу из копии на телефоне, не дожидаясь сети');
+    await wp.reload(); await wp.waitForTimeout(400);
+    ok(await wp.evaluate(() => window.__upd.build) === '2026-01-07·gggggggg', 'следующий запуск — уже новая версия');
+    await W.ctx.close();
+    // обновление нашлось во время заставки — включается, пока она ещё на экране
+    const Z = await open({ doc: demo(), splash: true, nogpu: true });
+    put('2026-01-08·hhhhhhhh', '8');
+    await Z.page.evaluate(() => { window.__upd.check(); }); await Z.page.waitForTimeout(500);
+    ok(await Z.page.evaluate(() => window.__splash.on && window.__upd.ready && window.__upd.build === '2026-01-07·gggggggg'), 'обновление во время заставки не мешает ей');
+    await Z.page.evaluate(() => { window.__splash.finish(); });
+    ok(await Z.page.waitForFunction(() => window.__upd && window.__upd.build === '2026-01-08·hhhhhhhh', null, { timeout: 6000 }).then(() => true, () => false) && await Z.page.locator('#splash').count() === 0, 'заставка закончилась — открылась уже новая версия, без второй заставки');
+    await Z.ctx.close();
     put('2026-01-01·aaaaaaaa');
   }
 

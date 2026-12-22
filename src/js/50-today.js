@@ -1,9 +1,8 @@
 // Экран «Сегодня»: любой день — листается пальцем влево-вправо; сегодня — итог дня, что сделать, что сделано, что впереди;
 // прошлый день — что сделано и что пропущено; будущий — что запланировано.
-const RING_C = 2 * Math.PI * 27;
+// Кольцо дня — нитка, которую наматывает клубок: --p — какая доля сделана (0…1), клубок едет на её конце.
 function ringHtml(p, inner) {
-  return '<div class="ring"><svg viewBox="0 0 64 64"><defs><linearGradient id="ringg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#FFD173"/><stop offset="1" stop-color="#FF8A4C"/></linearGradient></defs>'
-    + '<circle class="bgc" cx="32" cy="32" r="27"/><circle class="fgc" cx="32" cy="32" r="27" stroke-dasharray="' + RING_C.toFixed(1) + '" stroke-dashoffset="' + (RING_C * (1 - p)).toFixed(1) + '"/></svg>' + inner + '</div>';
+  return '<div class="ring' + (p > 0.001 && p < 0.999 ? ' part' : p ? ' full' : '') + '" style="--p:' + p.toFixed(4) + '"><i class="ring-g"></i><i class="ring-y"></i><i class="ring-b"><i></i></i>' + inner + '</div>';
 }
 function dotsHtml(m) {
   if (!m) return '<span class="dots"></span>';
@@ -38,19 +37,29 @@ SWIPES.today = [
     fade: ['.top > div:first-child'] },
 ];
 
-// Плавность после перерисовки «Сегодня»: кольцо дорастает от прежнего значения,
+// Плавность после перерисовки «Сегодня»: клубок в кольце докатывается от прежнего места,
 // дело, которое только что появилось в списке (отметили, сняли отметку), мягко проявляется.
+function ringRoll(el, from, to) { // клубок докатывается до нового места, нитка тянется за ним
+  const t0 = performance.now(), ms = 700; el.classList.add('part');
+  const step = (now) => {
+    if (!el.isConnected) return;
+    const u = Math.min(1, Math.max(0, (now - t0) / ms)), e = 1 - Math.pow(1 - u, 3);
+    el.style.setProperty('--p', (from + (to - from) * e).toFixed(4));
+    if (u < 1) requestAnimationFrame(step); else if (to < 0.001 || to > 0.999) el.classList.remove('part');
+  };
+  step(t0); requestAnimationFrame(step);
+}
 const TODAY_WAS = { day: '', off: null, keys: null };
 AFTER.push(() => {
   const swipe = TAB === 'today' && $('#tswipe');
   if (!swipe) { TODAY_WAS.day = ''; return; }
-  const day = shownDay(), same = TODAY_WAS.day === day, fg = $('.ring .fgc', swipe);
-  const off = fg ? parseFloat(fg.getAttribute('stroke-dashoffset')) : null;
+  const day = shownDay(), same = TODAY_WAS.day === day, fg = $('.ring', swipe);
+  const off = fg ? parseFloat(fg.style.getPropertyValue('--p')) : null;
   const items = [...swipe.querySelectorAll('.task, .row')];
   const key = (el) => el.dataset.a + ':' + el.dataset.id + ':' + ($('.go', el) ? $('.go', el).dataset.slot || '' : '') + ':' + (el.closest('section') ? $('h2', el.closest('section')).textContent : '');
   const keys = new Set(items.map(key));
   if (same && !REDUCED()) {
-    if (fg && TODAY_WAS.off != null && Math.abs(TODAY_WAS.off - off) > 0.5 && fg.animate) fg.animate([{ strokeDashoffset: TODAY_WAS.off }, { strokeDashoffset: off }], { duration: 650, easing: 'cubic-bezier(.3, .7, .25, 1)' });
+    if (fg && TODAY_WAS.off != null && Math.abs(TODAY_WAS.off - off) > 0.001) ringRoll(fg, TODAY_WAS.off, off);
     if (TODAY_WAS.keys) for (const el of items) if (!TODAY_WAS.keys.has(key(el)) && el.animate) el.animate([{ opacity: 0, transform: 'translate3d(0,8px,0) scale(.98)' }, { opacity: 1, transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2, .8, .25, 1)' });
   }
   TODAY_WAS.day = day; TODAY_WAS.off = off; TODAY_WAS.keys = keys;
@@ -111,11 +120,11 @@ function otherDay(d, today) {
   let ring, title, sub;
   if (past) {
     ring = ringHtml(done ? (plan ? done / (done + plan) : 1) : 0, done ? '<b>' + done + '</b>' : icon('paw'));
-    title = done ? 'Сделано ' + done + ' ' + Core.plural(done, ['дело', 'дела', 'дел']) : 'Ничего не отмечено';
+    title = done ? 'Сделано ' + done + '\u00a0' + Core.plural(done, ['дело', 'дела', 'дел']) : 'Ничего не отмечено';
     sub = plan ? 'Не отмечено: ' + plan : done ? (n === -1 ? 'Вчера' : cap(days(-n)) + ' назад') : 'Можно добавить запись задним числом';
   } else {
     ring = ringHtml(0, plan ? '<b>' + plan + '</b>' : icon('calendar'));
-    title = plan ? 'Запланировано ' + plan + ' ' + Core.plural(plan, ['дело', 'дела', 'дел']) : 'Ничего не запланировано';
+    title = plan ? 'Запланировано ' + plan + '\u00a0' + Core.plural(plan, ['дело', 'дела', 'дел']) : 'Ничего не запланировано';
     sub = cap(Core.spanText(n));
   }
   let h = '<div class="hero">' + ring + '<div class="hero-t"><b>' + title + '</b><span>' + sub + '</span></div></div>';
@@ -159,8 +168,8 @@ SCREENS.today = () => {
 function dayBody(d) {
   const today = todayStr(), cats = Core.cats(DOC), pet = (DOC.pet.name || '').trim(), n = Core.diff(d, today);
   if (!cats.length) {
-    return '<div class="empty"><div class="art">' + icon('paw') + '</div><h3>Начнём с первой категории</h3>'
-      + '<p>Что нужно делать для ' + (pet ? esc(pet) : 'питомца') + '? Выберите из готовых или придумайте свою — всё можно изменить.</p>'
+    return '<div class="empty"><div class="art yarn"></div><h3>Начнём с первой категории</h3>'
+      + '<p>Что нужно делать для питомца? Выберите из готовых или придумайте свою — всё можно изменить.</p>'
       + '<div class="chips">' + presetChips(new Set()) + '</div>'
       + '<button type="button" class="btn pri wide" data-a="cat-new">' + icon('plus', 'bold') + 'Своя категория</button></div>';
   }
@@ -182,7 +191,7 @@ function dayBody(d) {
     sub = nx ? 'Ближайшее: ' + esc(nx.cat.name) + ' — ' + Core.spanText(nx.n) : 'Отмечайте здесь всё, что делаете';
   } else if (left) {
     ring = ringHtml(doneN / total, '<b>' + left + '</b>');
-    title = 'Осталось ' + left + ' ' + Core.plural(left, ['дело', 'дела', 'дел']);
+    title = 'Осталось ' + left + '\u00a0' + Core.plural(left, ['дело', 'дела', 'дел']);
     const late = a.due.filter((x) => x.n < 0).length;
     sub = doneN ? 'Сделано ' + doneN + ' из ' + total : late ? (late === left ? 'Срок уже прошёл' : late + ' — с прошедшим сроком') : 'Отметьте, когда сделаете';
   } else {

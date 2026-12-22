@@ -1,5 +1,12 @@
-// Запуск: первый экран, обмен с сервером, служебный файл (офлайн и уведомления), самообновление.
+// Запуск: первый экран, обмен с сервером, служебный файл (офлайн и уведомления), тихое самообновление.
+const updGet = () => { try { return JSON.parse(sessionStorage.getItem('bkv:upd') || 'null'); } catch (e) { return null; } };
+const updPut = (v) => { try { if (v) sessionStorage.setItem('bkv:upd', JSON.stringify(v)); else sessionStorage.removeItem('bkv:upd'); } catch (e) { /* нет хранилища */ } };
+const BUILD = (document.querySelector('meta[name="app-build"]') || {}).content || '';
+// включилась новая версия — открываемся на том же месте, где человек был
+const UPDATED = (() => { const u = updGet(); return u && u.to === BUILD ? u : null; })();
+if (UPDATED && UPDATED.view) Object.assign(VIEW, UPDATED.view);
 render();
+if (UPDATED) { document.documentElement.classList.add('arrive'); if (TAB !== 'cal') window.scrollTo(0, UPDATED.y || 0); }
 setBadge();
 Splash.ready();
 
@@ -18,23 +25,32 @@ if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !wind
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
 
-// ---------- самообновление ----------
+// ---------- самообновление (решение от 22.12.2026: само и незаметно, без плашек) ----------
 // В начале index.html лежит метка сборки <meta name="app-build">, её ставит tools/stamp.py.
 // При открытии, при возврате в приложение и раз в 10 минут скачиваем начало свежего index.html (несколько КБ)
-// и сравниваем метки. Нашлась новая сборка: человек ничем не занят — перезагружаемся сразу,
-// занят (открыто окно, курсор в поле) — показываем плашку «Обновить». Пока на экране заставка — ждём.
-const BUILD = (document.querySelector('meta[name="app-build"]') || {}).content || '';
+// и сравниваем метки. Нашлась новая сборка — служебный файл скачивает её целиком в фоне. Включается она, когда не мешает:
+// сразу после заставки, когда закрыли окно, свернули приложение или 20 секунд ничего не трогали.
+// Открыто окно или курсор в поле — ждём: недописанное не теряется.
 const UPD_ON = !!BUILD && BUILD !== 'dev' && /^https?:$/.test(location.protocol);
-let updNew = null, updVer = '', updAt = 0, updBusy = false, updGoing = false;
+const UPD_IDLE = 20000;
+let updNew = null, updVer = '', updReady = false, updAt = 0, updBusy = false, updGoing = false, touchedAt = Date.now();
+for (const ev of ['pointerdown', 'touchmove', 'scroll', 'keydown']) window.addEventListener(ev, () => { touchedAt = Date.now(); }, { passive: true, capture: true });
 
 function isBusy() {
   const a = document.activeElement;
   if (a && (a.matches('input, textarea, select') || a.isContentEditable)) return true;
-  try { return !!window.appBusy(); } catch (e) { return false; }
+  try { return !!window.appBusy() || SLIDING; } catch (e) { return false; }
 }
-const updGet = () => { try { return JSON.parse(sessionStorage.getItem('bkv:upd') || 'null'); } catch (e) { return null; } };
-const updPut = (v) => { try { if (v) sessionStorage.setItem('bkv:upd', JSON.stringify(v)); else sessionStorage.removeItem('bkv:upd'); } catch (e) { /* нет хранилища */ } };
-
+// скачать новую сборку заранее; без служебного файла (первый запуск) скачается при переходе
+function updLoad(build) {
+  const sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+  if (!sw || typeof MessageChannel !== 'function') return Promise.resolve(true);
+  return new Promise((resolve) => {
+    const ch = new MessageChannel(), tm = setTimeout(() => resolve(false), 60000);
+    ch.port1.onmessage = (e) => { clearTimeout(tm); resolve(!!(e.data && e.data.got === build)); };
+    sw.postMessage({ get: build }, [ch.port2]);
+  });
+}
 async function updCheck(force) {
   if (!UPD_ON || updBusy || updGoing || (!force && Date.now() - updAt < 60000) || navigator.onLine === false) return null;
   updBusy = true; updAt = Date.now();
@@ -56,61 +72,47 @@ async function updCheck(force) {
       try { rd.cancel(); } catch (e) { /* уже закрыт */ }
     } else txt = (await r.text()).slice(0, 16384);
     const m = (r.ok || r.status === 206) && txt.match(/name="app-build" content="([^"]+)"/);
-    if (m && m[1] !== BUILD && m[1] !== 'dev') {
+    if (m && m[1] !== BUILD && m[1] !== 'dev' && !(updReady && updNew === m[1])) {
       const v = txt.match(/name="app-version" content="([^"]+)"/);
-      updVer = v ? v[1] : '';
-      found = updNew = m[1];
-      Splash.after(updTick);
+      if (await updLoad(m[1])) { updVer = v ? v[1] : ''; found = updNew = m[1]; updReady = true; }
     }
   } catch (e) { /* нет связи — проверим в следующий раз */ }
   clearTimeout(tm); updBusy = false;
+  if (updReady) { if (Splash.on) Splash.after(() => updTick(true)); else updTick(document.visibilityState === 'hidden'); }
   return found;
 }
-function updTick() {
-  if (!updNew || updGoing) return;
+// Пора ли включить скачанную версию. now — подходящий миг (закончилась заставка, закрыли окно, свернули приложение).
+function updTick(now) {
+  if (!updReady || updGoing || Splash.on || isBusy()) return false;
   const tried = updGet();
-  // защита от петли: если уже дважды за 10 минут пытались обновиться до этой сборки — только плашка
-  const looping = tried && tried.to === updNew && tried.n >= 2 && Date.now() - tried.at < 600000;
-  if (isBusy() || looping) updBar(true); else updGo();
+  // защита от петли: дважды за 10 минут не получилось — подождём следующего запуска
+  if (tried && tried.to === updNew && tried.n >= 2 && Date.now() - tried.at < 600000) return false;
+  if (!now && Date.now() - touchedAt < UPD_IDLE) return false;
+  updGo();
+  return true;
 }
 function updGo() {
-  if (!updNew || updGoing) return;
   updGoing = true;
   const tried = updGet();
-  updPut({ to: updNew, ver: updVer, from: VERSION, at: Date.now(), n: tried && tried.to === updNew ? (tried.n || 0) + 1 : 1 });
-  toast('Обновляю приложение…', { ms: 2000 });
-  setTimeout(() => location.replace(location.pathname + '?v=' + encodeURIComponent(updNew) + location.hash), 600);
-}
-function updBar(on) {
-  let el = document.getElementById('updbar');
-  if (!on) { if (el) el.remove(); return; }
-  if (el) return;
-  el = document.createElement('div');
-  el.id = 'updbar';
-  el.setAttribute('role', 'status');
-  el.innerHTML = '<span>' + (updVer && updVer !== VERSION ? 'Вышла версия ' + esc(updVer) : 'Вышло обновление') + '<small>Займёт пару секунд, записи сохранятся</small></span>'
-    + '<button type="button" class="btn" data-upd="go">Обновить</button>'
-    + '<button type="button" class="x" data-upd="x" aria-label="Позже">' + icon('close') + '</button>';
-  el.addEventListener('click', (e) => {
-    const b = e.target.closest('[data-upd]');
-    if (!b) return;
-    if (b.dataset.upd === 'go') updGo(); else { el.remove(); updNew = null; }
-  });
-  document.body.appendChild(el);
+  updPut({ to: updNew, ver: updVer, from: VERSION, at: Date.now(), n: tried && tried.to === updNew ? (tried.n || 0) + 1 : 1, view: Object.assign({}, VIEW), y: window.scrollY });
+  const go = () => location.replace(location.pathname + '?v=' + encodeURIComponent(updNew) + location.hash);
+  if (document.visibilityState === 'hidden' || Splash.ending || REDUCED()) go();
+  else { document.documentElement.classList.add('leaving'); setTimeout(go, 190); }
+  setTimeout(() => { updGoing = false; document.documentElement.classList.remove('leaving'); }, 9000); // не перешли — экран возвращается
 }
 if (UPD_ON) {
-  const was = updGet();
-  if (was && was.to === BUILD) {
+  if (UPDATED) {
     updPut(null);
-    setTimeout(() => toast(was.from && was.from !== VERSION ? 'Обновлено до версии ' + VERSION : 'Приложение обновлено'), 500);
+    setTimeout(() => toast(UPDATED.from && UPDATED.from !== VERSION ? 'Обновлено до версии ' + VERSION : 'Приложение обновлено'), 500);
   }
   // убираем ?v=… из адреса после обновления
   if (/[?&]v=/.test(location.search) && history.replaceState) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* не страшно */ } }
   setTimeout(() => updCheck(true), 1500);
   setInterval(() => { if (document.visibilityState === 'visible') updCheck(); }, 600000);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updCheck(true); });
+  setInterval(() => updTick(), 5000);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') updCheck(true); else updTick(true); });
   window.addEventListener('pageshow', (e) => { if (e.persisted) updCheck(true); });
   window.addEventListener('online', () => updCheck(true));
 }
 // для проверок (tools/check.js)
-window.__upd = { get build() { return BUILD; }, get on() { return UPD_ON; }, get found() { return updNew; }, check: () => updCheck(true), busy: isBusy };
+window.__upd = { get build() { return BUILD; }, get on() { return UPD_ON; }, get found() { return updNew; }, get ready() { return updReady; }, check: () => updCheck(true), tick: updTick, busy: isBusy, idle() { touchedAt = 0; } };

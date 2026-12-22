@@ -7,17 +7,22 @@
 const Splash = (() => {
   const el = $('#splash'), scene = window.SplashScene;
   const MS = 10000, HINT_MS = 5000, MAX_MS = 20000;
-  let done = false, ready = false, can = false, after = [];
+  let done = false, ready = false, can = false, ending = false, after = [];
   const t0 = Date.now();
   const off = !el || document.documentElement.classList.contains('nosplash');
 
   function finish() {
     if (done) return;
     done = true;
-    const list = after; after = [];
-    for (const fn of list) { try { fn(); } catch (e) { /* не мешаем запуску */ } }
-    el.classList.add('out'); // сначала отложенная работа, потом — плавное исчезание
-    setTimeout(() => { if (scene) scene.stop(); el.remove(); }, REDUCED() ? 0 : 500);
+    const list = after; after = []; ending = true;
+    let hold = false; // включается новая версия — последний кадр остаётся на экране, пока она открывается
+    for (const fn of list) { try { if (fn() === true) hold = true; } catch (e) { /* не мешаем запуску */ } }
+    ending = false;
+    const out = () => { // сначала отложенная работа, потом — плавное исчезание
+      el.classList.add('out');
+      setTimeout(() => { if (scene) scene.stop(); el.remove(); }, REDUCED() ? 0 : 500);
+    };
+    if (hold) setTimeout(out, 5000); else out();
   }
   function tick() {
     if (done) return;
@@ -39,6 +44,7 @@ const Splash = (() => {
   return {
     get on() { return !done; },
     get can() { return can; },
+    get ending() { return ending; },
     ready() { ready = true; },
     after(fn) { if (done) fn(); else after.push(fn); },
     finish,
