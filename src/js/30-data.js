@@ -199,7 +199,7 @@ const Sync = {
       Sync.ok = res.status === 404 ? null : false;
       if (res.status === 404) Sync.lost = true; // такого кода на сервере нет
     }
-    if (changed) { refresh(true); setBadge(); }
+    if (changed) Splash.after(() => { refresh(true); setBadge(); }); // идёт заставка — экран под ней перерисуем потом, чтобы она не дёрнулась
     if (Sync.again) { Sync.again = false; Sync.soon(); }
     return res.ok;
   },

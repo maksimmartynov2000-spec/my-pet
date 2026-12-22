@@ -14,15 +14,15 @@ const Splash = (() => {
   function finish() {
     if (done) return;
     done = true;
-    el.classList.add('out');
-    setTimeout(() => { if (scene) scene.stop(); el.remove(); }, REDUCED() ? 0 : 500);
     const list = after; after = [];
     for (const fn of list) { try { fn(); } catch (e) { /* не мешаем запуску */ } }
+    el.classList.add('out'); // сначала отложенная работа, потом — плавное исчезание
+    setTimeout(() => { if (scene) scene.stop(); el.remove(); }, REDUCED() ? 0 : 500);
   }
   function tick() {
     if (done) return;
     if (scene && scene.failed) { finish(); return; } // не нарисовалась — сразу приложение
-    const all = Date.now() - t0, t = !scene ? all : scene.born ? performance.now() - scene.born : 0; // время — от начала движения
+    const all = Date.now() - t0, t = !scene ? all : scene.born ? scene.ms : 0; // время — по часам самой сцены
     if (ready && t >= HINT_MS && !can) { can = true; el.classList.add('can'); }
     if ((ready && t >= MS) || all >= MAX_MS) { finish(); return; }
     setTimeout(tick, 100);

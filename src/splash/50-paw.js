@@ -100,20 +100,20 @@ function fringe(L, x, r, m, cx, cy, len, part) { // шёрстка, котора
   }
 }
 function claw(L) { const [c, x] = canvas(14, 24, L.K); x.translate(7, 22); const g = x.createLinearGradient(-4, 0, 5, 0), a = shade(L, [255, 232, 204], 0, 0, 1, 1), b = shade(L, [226, 168, 126], 0, 0, 1, .92); g.addColorStop(0, rgb(a)); g.addColorStop(1, rgb(b)); x.fillStyle = g; x.beginPath(); x.moveTo(-3.2, 0); x.quadraticCurveTo(-3.6, -11, 2.4, -18); x.quadraticCurveTo(2.6, -9, 3.2, 0); x.fill(); c.style.left = '-7px'; c.style.top = '-22px'; return c; }
-function buildPaw(L, K, palm) {
-  L.nd = norm(L.dir); L.K = K; const r = rng(palm ? 21 : 11), out = { toes: [] };
-  out.arm = furPart(L, armPart(palm), K, r, 2.6);
+function buildPaw(L, K, palm, done) { // → порции работы: предплечье, кисть, каждый палец
+  L.K = K; const r = rng(palm ? 21 : 11), out = { toes: [], claws: [] }, jobs = [];
+  jobs.push(() => { out.arm = furPart(L, armPart(palm), K, r, 2.6); });
   const hp = handPart(palm);
   if (palm) hp.over = (x, r) => {
     const m = [[0, -60], [16, -59], [25, -45], [39, -32], [44, -13], [31, 3], [16, -5], [0, 5], [-16, -5], [-31, 3], [-44, -13], [-39, -32], [-25, -45], [-16, -59]];
     drawPad(L, x, m, 0, -28, 32, r);
     fringe(L, x, r, m, 0, -28, 9, hp);
   };
-  out.hand = furPart(L, hp, K, r, 2.4);
+  jobs.push(() => { out.hand = furPart(L, hp, K, r, 2.4); });
   for (let i = 0; i < 4; i++) {
     const tp = toePart(palm);
     if (palm) tp.over = (x, r) => { const m = [[0, -37], [9.5, -33], [13, -20], [10, -8], [0, -4], [-10, -8], [-13, -20], [-9.5, -33]]; drawPad(L, x, m, 0, -20, 13, r); fringe(L, x, r, m, 0, -20, 6, tp); };
-    out.toes.push(furPart(L, tp, K, r, 1.8));
+    jobs.push(() => { out.toes.push(furPart(L, tp, K, r, 1.8)); out.claws.push(claw(L)); });
   }
-  return out;
+  jobs.push(() => done(out)); return jobs;
 }

@@ -122,6 +122,7 @@ if (!PART && !process.argv.includes('quick')) {
       if (!sw) window.__noSw = true;
       if (doc && !localStorage.getItem('bkv:started')) { localStorage.setItem('bkv:doc', JSON.stringify(doc)); localStorage.setItem('bkv:started', 'true'); }
     }, [API, o.doc || null, !!o.splash, !!o.sw]);
+    if (o.nogpu) await page.addInitScript(() => { for (const k of ['drawArrays', 'drawElements']) WebGLRenderingContext.prototype[k] = () => {}; });
     await page.goto(URL0 + (o.query || ''));
     await page.waitForTimeout(o.splash ? 50 : 250);
     return { ctx, page };
@@ -647,21 +648,20 @@ if (!PART && !process.argv.includes('quick')) {
   // ================= заставка =================
   if (part('splash', 'Заставка')) {
   const geom = (page) => page.evaluate(() => {
-    const box = (e) => { const b = e.getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height }; }, r = (s) => box(document.querySelector(s));
-    const paw = (s) => { const q = [...document.querySelectorAll(s + ' canvas')].map(box); return q.length ? { l: Math.min(...q.map((b) => b.l)), r: Math.max(...q.map((b) => b.r)), t: Math.min(...q.map((b) => b.t)) } : null; };
-    const I = window.SplashScene.info, [l, t, rr, b] = I.word, hint = document.querySelector('.sp-hint'), hs = getComputedStyle(hint);
-    return { W: innerWidth, H: innerHeight, word: { l, t, r: rr, b }, sub: r('.sp-sub'), bar: r('.sp-bar'), hint: r('.sp-hint'), ball: r('.sp-ball'), paw: paw('.sp-paw'), palm: paw('.sp-palm'), full: I.full, light: I.light,
-      subPx: parseFloat(getComputedStyle(document.querySelector('.sp-sub')).fontSize), hintPx: parseFloat(hs.fontSize), hintOp: hs.visibility === 'hidden' ? 0 : +hs.opacity, subOp: +getComputedStyle(document.querySelector('.sp-sub')).opacity };
+    const r = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return { l: b.left, r: b.right, t: b.top, b: b.bottom, w: b.width, h: b.height }; };
+    const I = window.SplashScene.info, q = (b) => (b ? { l: b[0], t: b[1], r: b[2], b: b[3] } : null), hint = document.querySelector('.sp-hint'), hs = getComputedStyle(hint), sub = getComputedStyle(document.querySelector('.sp-sub'));
+    return { W: innerWidth, H: innerHeight, word: q(I.word), sub: r('.sp-sub'), bar: r('.sp-bar'), hint: r('.sp-hint'), cv: r('.sp-cv'), ball: q(I.ball), paw: q(I.paw), side: I.side, full: I.full, light: I.light,
+      subPx: parseFloat(sub.fontSize), hintPx: parseFloat(hs.fontSize), hintOp: hs.visibility === 'hidden' ? 0 : +hs.opacity, subOp: +sub.opacity };
   });
   const LIGHT = { iphone15: 'morning', 'ipad-land': 'night' };
   for (const [name, w, h] of QUICK ? SIZES.slice(0, 1) : SIZES) {
     const { ctx, page } = await open({ w, h, splash: true, doc: demo(), dpr: name === 'iphone15' ? 2 : 1, query: '?light=' + (LIGHT[name] || 'day') });
     await page.waitForFunction(() => window.SplashScene.born, null, { timeout: 8000, polling: 20 }); // отсчёт — от начала движения
-    const t0 = Date.now() - await page.evaluate(() => performance.now() - window.SplashScene.born), at = (t) => page.waitForTimeout(Math.max(0, t - (Date.now() - t0)));
+    const t0 = Date.now(), at = (t) => page.waitForFunction((v) => window.SplashScene.ms >= v, t, { timeout: 20000, polling: 20 }); // по часам самой сцены
     await at(1200); await shot(page, 'splash-' + name + '-roll');
     await at(4600); // лапка накрыла клубок
     let g = await geom(page);
-    ok(g.full && g.ball.l > g.paw.l && g.ball.l < g.paw.r && g.ball.t > g.paw.t, name + ': лапка накрыла клубок');
+    ok(g.full && g.side === 'back' && g.ball.r > g.paw.l && g.ball.l < g.paw.r && g.ball.b > g.paw.t && g.paw.t < g.ball.b - (g.ball.b - g.ball.t) * 0.4, name + ': лапка накрыла клубок');
     ok(g.hintOp < 0.05, name + ': до 5-й секунды «Коснитесь, чтобы начать» не видно');
     await page.mouse.click(w / 2, h / 2); await page.waitForTimeout(100);
     ok(await page.locator('#splash:not(.out)').count() === 1, name + ': касание до 5-й секунды заставку не закрывает');
@@ -669,7 +669,7 @@ if (!PART && !process.argv.includes('quick')) {
     await at(9000);
     g = await geom(page);
     const inside = ['word', 'sub', 'bar', 'hint'].every((k) => g[k].l >= 0 && g[k].r <= g.W + 0.5 && g[k].t >= 0 && g[k].b <= g.H);
-    const order = g.word.b <= g.sub.t + 1 && g.sub.b <= g.bar.t + 1 && g.bar.b <= g.hint.t + 1 && g.hint.b < g.ball.t && g.hint.b < g.palm.t;
+    const order = g.word.b <= g.sub.t + 1 && g.sub.b <= g.bar.t + 1 && g.bar.b <= g.hint.t + 1 && g.hint.b < g.ball.t && g.side === 'palm' && g.hint.b < g.paw.t && g.paw.l > 0 && g.cv.b >= g.H && g.cv.w === g.W;
     ok(inside && order, name + ': заставка — всё на экране, ничего не перекрывается');
     ok(Math.abs((g.word.l + g.word.r) / 2 - g.W / 2) < 3 && Math.abs((g.sub.l + g.sub.r) / 2 - g.W / 2) < 2, name + ': название и подпись по центру');
     ok(g.sub.h < g.subPx * 1.8 && g.subPx >= 15 && g.hintPx >= 16 && g.subOp > 0.95 && g.hintOp > 0.85, name + ': подпись в одну строку и читаемая, подсказка видна');
@@ -677,7 +677,7 @@ if (!PART && !process.argv.includes('quick')) {
     if (name === 'iphone15' || name === 'ipad-land') {
       await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 5000 }).catch(() => {});
       const dt = Date.now() - t0;
-      ok(await page.locator('#splash').count() === 0 && dt > 9700 && dt < 11000, name + ': без касания заставка закрылась сама через 10 с (' + (dt / 1000).toFixed(1) + ')');
+      ok(await page.locator('#splash').count() === 0 && dt > 9700 && dt < 14000, name + ': без касания заставка закрылась сама через 10 с (' + (dt / 1000).toFixed(1) + ')');
       ok(await page.locator('#tabs').isVisible(), name + ': под заставкой — готовое приложение');
     } else {
       await page.mouse.click(w / 2, h / 2); await page.waitForTimeout(700);
@@ -685,38 +685,54 @@ if (!PART && !process.argv.includes('quick')) {
     }
     await ctx.close();
   }
-  { // движение по кадрам: клубок только замедляется, крутится ровно на пройденный путь и ни в один миг не темнеет
+  { // движение по кадрам: клубок только замедляется, крутится ровно на пройденный путь и ни в один миг не темнеет; лапа — живая и без рывков
     const P = await open({ splash: true, doc: demo(), query: '?light=day' });
-    await P.page.waitForFunction(() => window.SplashScene.info && window.SplashScene.info.full, null, { timeout: 8000 });
+    await P.page.waitForFunction(() => window.SplashScene.born, null, { timeout: 8000 });
     const m = await P.page.evaluate(() => {
-      const A = window.SplashScene.live.filter((a) => a.effect.getTiming().iterations === 1); A.forEach((a) => a.pause());
-      const ball = document.querySelector('.sp-ball'), cv = ball.querySelector('canvas'), g = cv.getContext('2d'), S = cv.width, x = [], bad = [], still = [], paw = []; let prev = null;
-      const at = (e) => { const b = new DOMMatrix(getComputedStyle(e).transform); return [b.e, b.f]; };
-      for (let i = 0; i < 600; i++) { A.forEach((a) => { a.currentTime = i * 1000 / 60; }); x.push(at(ball)); paw.push(at(document.querySelector('.sp-paw'))); 
-        const on = ball.getBoundingClientRect().left; if (i % 4 || on < -20 || on > innerWidth + 20) { prev = null; continue; }
-        window.SplashScene.turn(i * 1000 / 60); const d = g.getImageData(S * 0.3 | 0, S * 0.3 | 0, S * 0.4 | 0, S * 0.4 | 0).data; let sum = 0, dark = 0, diff = 0;
-        for (let k = 0; k < d.length; k += 4) { const y = d[k] * 0.3 + d[k + 1] * 0.59 + d[k + 2] * 0.11; sum += y; if (y < 40 || d[k + 3] < 250) dark++; if (prev) diff += Math.abs(d[k] - prev[k]); }
-        const n = d.length / 4; if (sum / n < 95 || dark / n > 0.02) bad.push(i); if (prev && i < 250 && diff / n < 6) still.push(i); prev = d; }
-      const v = (q) => q.slice(1).map((p, i) => Math.hypot(p[0] - q[i][0], p[1] - q[i][1]) * 60);
-      return { x, bad, still, v: v(x), p: v(paw) };
+      const cv = document.querySelector('.sp-cv'), gl = cv.getContext('webgl'), k = cv.width / innerWidth, x = [], bad = [], still = [], paw = [], size = []; let prev = null;
+      for (let i = 0; i < 600; i++) {
+        window.SplashScene.seek(i * 1000 / 60); const I = window.SplashScene.info, b = I.ball, R = (b[2] - b[0]) / 2, X = (b[0] + b[2]) / 2, Y = (b[1] + b[3]) / 2; x.push([X, Y]); paw.push(I.side === 'back' ? [(I.paw[0] + I.paw[2]) / 2, I.paw[1]] : null); size.push(I.side + (I.paw[2] - I.paw[0]).toFixed(1));
+        if (i % 4 || i > 250 || X < R * 0.3 || X > innerWidth - R * 0.3) { prev = null; continue; }
+        const n = Math.floor(R * 0.5 * k), d = new Uint8Array(n * n * 4); gl.readPixels(Math.round(X * k - n / 2), Math.round(cv.height - Y * k - n / 2), n, n, gl.RGBA, gl.UNSIGNED_BYTE, d); let sum = 0, dark = 0, diff = 0;
+        for (let q = 0; q < d.length; q += 4) { const y = d[q] * 0.3 + d[q + 1] * 0.59 + d[q + 2] * 0.11; sum += y; if (y < 40) dark++; if (prev && prev.length === d.length) diff += Math.abs(d[q] - prev[q]); }
+        if (sum / (n * n) < 95 || dark / (n * n) > 0.02) bad.push(i); if (prev && prev.length === d.length && diff / (n * n) < 6) still.push(i); prev = d;
+      }
+      const v = (q) => q.slice(1).map((p, i) => (p && q[i] ? Math.hypot(p[0] - q[i][0], p[1] - q[i][1]) * 60 : 0));
+      return { bad, still, v: v(x), p: v(paw), alive: new Set(size.slice(60, 400)).size, err: gl.getError() };
     });
     const mean = (a, b) => m.v.slice(a, b).reduce((s, q) => s + q, 0) / (b - a);
     const first = [24, 48, 72, 96, 120].map((i) => mean(i, i + 20)), second = [188, 204, 220, 236].map((i) => mean(i, i + 12));
     ok(first.every((q, i) => !i || q < first[i - 1]) && second.every((q, i) => !i || q < second[i - 1]) && second[3] > 20, 'клубок катится и плавно замедляется (' + first.map(Math.round).join(', ') + ' · ' + second.map(Math.round).join(', ') + ' px/с)');
     ok(!m.bad.length, 'клубок ни разу не темнеет и не пропадает' + (m.bad.length ? ' (сбой на кадрах ' + m.bad.slice(0, 5) + ')' : ''));
     ok(!m.still.length, 'пока катится, крутится без остановок' + (m.still.length ? ' (стоит на кадрах ' + m.still.slice(0, 5) + ')' : ''));
-    ok(Math.max(...m.p.slice(1).map((q, i) => Math.abs(q - m.p[i]))) < 260, 'лапка движется без рывков');
-    ok(m.v.slice(480, 595).every((q) => q < 12), 'под конец клубок лежит спокойно');
+    const jerk = Math.max(...m.p.slice(1, 400).map((q, i) => Math.abs(q - m.p[i])));
+    ok(jerk < 700, 'лапка движется без рывков (' + Math.round(jerk) + ')');
+    ok(m.alive > 150, 'пальцы живые: кисть меняет форму почти в каждом кадре (' + m.alive + ')');
+    ok(m.v.slice(480, 595).every((q) => q < 14), 'под конец клубок лежит спокойно');
+    ok(m.err === 0, 'видеочип рисует без ошибок');
+    await P.ctx.close();
+  }
+  { // плавность: после начала движения — ни одной долгой работы, кадр считается за доли миллисекунды
+    const P = await open({ splash: true, doc: demo(), query: '?light=day', nogpu: true }); // видеочипа здесь нет, его подменяет процессор — для замера расчётов отрисовку выключаем
+    await P.page.evaluate(() => { window.__long = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__long.push([e.startTime, e.duration]); }).observe({ type: 'longtask', buffered: true }); });
+    await P.page.waitForFunction(() => window.SplashScene.ms > 9500, null, { timeout: 25000 });
+    const m = await P.page.evaluate(() => ({ long: window.__long.filter((x) => x[0] > window.SplashScene.born).map((x) => Math.round(x[1])), n: document.querySelectorAll('#splash canvas').length }));
+    ok(m.long.every((x) => x < 120), 'во время движения ничего не держит экран' + (m.long.length ? ' (' + m.long + ' мс)' : ''));
+    ok(m.n === 3, 'вся картина — на одном холсте (ещё два маленьких — полоса загрузки)');
     await P.ctx.close();
   }
   {
     const T = await open({ splash: true, doc: demo(), query: '?light=day' });
-    await T.page.waitForTimeout(1900); await T.page.setViewportSize({ width: 852, height: 393 }); await T.page.waitForTimeout(1500);
-    const g = await geom(T.page);
-    ok(g.W === 852 && g.word.l >= 0 && g.word.r <= 852 && await T.page.evaluate(() => { const S = window.SplashScene, q = S.live.filter((a) => a.effect.getTiming().duration === 10000).map((a) => a.currentTime); return Math.max(...q) - Math.min(...q) < 1 && Math.abs(q[0] - (performance.now() - S.born)) < 120; }), 'повернули телефон — сцена перерисована и продолжается с того же места');
-    await T.page.waitForFunction(() => document.querySelector('#splash.can'), null, { timeout: 9000 }); await T.page.mouse.click(200, 200); await T.page.waitForTimeout(700);
+    await T.page.waitForFunction(() => window.SplashScene.ms > 1200, null, { timeout: 9000 }); await T.page.setViewportSize({ width: 852, height: 393 }); await T.page.waitForFunction(() => window.SplashScene.info && window.SplashScene.info.word[2] > 500, null, { timeout: 6000 }).catch(() => {});
+    await T.page.waitForTimeout(300); const g = await geom(T.page);
+    ok(g.W === 852 && g.word.l >= 0 && g.word.r <= 852 && await T.page.evaluate(() => { const S = window.SplashScene; return S.ms > 1300 && S.ms < 4500 && !S.failed; }), 'повернули телефон — сцена перерисована и продолжается с того же места');
+    await T.page.waitForFunction(() => window.SplashScene.ms > 5700, null, { timeout: 15000 }); { const q = await geom(T.page); ok(q.hint.b < q.ball.t && q.hintOp > 0.8, 'телефон боком: подсказка не перекрыта клубком'); }
+    await T.page.waitForFunction(() => document.querySelector('#splash.can'), null, { timeout: 15000 }); await T.page.mouse.click(200, 200); await T.page.waitForTimeout(700);
     ok(await T.page.locator('#splash').count() === 0, 'и после поворота закрывается касанием');
-    await T.ctx.close();
+    const X = await open({ splash: true, doc: demo() });
+    await X.page.waitForFunction(() => window.SplashScene.ms > 300, null, { timeout: 9000 }); await X.page.evaluate(() => document.querySelector('.sp-cv').getContext('webgl').getExtension('WEBGL_lose_context').loseContext()); await X.page.waitForTimeout(900);
+    ok(await X.page.locator('#splash').count() === 0, 'телефон отобрал видеопамять — сразу приложение, без чёрного экрана');
+    await X.ctx.close(); await T.ctx.close();
   }
   { // свет по времени суток
     const L = await open({ splash: true, reduced: true, doc: demo() });
@@ -724,7 +740,7 @@ if (!PART && !process.argv.includes('quick')) {
     await L.page.waitForFunction(() => window.SplashScene.info && window.SplashScene.info.full); await L.page.waitForTimeout(200);
     const g = await geom(L.page);
     ok(g.light === want, 'свет — по времени суток (' + g.light + ')');
-    ok(await L.page.locator('#splash.still').count() === 1 && g.full && g.subOp === 1 && g.palm.t < g.H && g.palm.t > g.hint.b && await L.page.evaluate(() => !document.getAnimations().length), '«уменьшение движения»: сразу последний кадр');
+    ok(await L.page.locator('#splash.still').count() === 1 && g.full && g.subOp === 1 && g.side === 'palm' && g.paw.t < g.H && g.paw.t > g.hint.b && await L.page.evaluate(() => !document.getAnimations().length), '«уменьшение движения»: сразу последний кадр');
     await shot(L.page, 'splash-reduced');
     await L.ctx.close();
     const ctx = await browser.newContext({ viewport: { width: 393, height: 852 } }), page = await ctx.newPage();

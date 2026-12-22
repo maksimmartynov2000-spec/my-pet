@@ -7,7 +7,7 @@ function yarnTone(L, k) { // k: −1 тень … 1 свет
 function pathCanvas(path, pad, K, off = [0, 0]) { // холст по размеру линии, рисовать — в координатах экрана
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of path) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
   x0 = Math.floor(x0 - pad); y0 = Math.floor(y0 - pad); const [c, x] = canvas(Math.ceil(x1 + pad) - x0, Math.ceil(y1 + pad) - y0, K); x.translate(-x0, -y0);
-  c.style.transform = `translate(${x0 + off[0]}px,${y0 + off[1]}px)`; return [c, x];
+  c.box = [x0 + off[0], y0 + off[1], x0 + off[0] + parseFloat(c.style.width), y0 + off[1] + parseFloat(c.style.height)]; return [c, x];
 }
 function drawThread(L, path, w, n, K, r) { // path: [[x,y]…] с шагом 1 px (условно), n — точек в кусочке
   const N = path.length, tan = i => { const a = path[Math.max(0, i - 2)], b = path[Math.min(N - 1, i + 2)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
@@ -79,5 +79,5 @@ function softBlob(L, w, h, draw, blur, a) { // мягкая тень любой 
     for (let i = 0; i < W; i++) { let v = 0; for (let j = -R; j < H + R; j++) { if (j + R < H) v += B[(j + R) * W + i]; if (j - R - 1 >= 0) v -= B[(j - R - 1) * W + i]; if (j >= 0 && j < H) A[j * W + i] = v * q; } }
   }
   const r = rng(9); for (let i = 0; i < A.length; i++) { D[i * 4] = L.shC[0]; D[i * 4 + 1] = L.shC[1]; D[i * 4 + 2] = L.shC[2]; D[i * 4 + 3] = A[i] * a + (A[i] > 2 ? r() * 2 - .5 : 0); }
-  x.putImageData(im, 0, 0); c.style.width = W / k + 'px'; c.style.height = H / k + 'px'; c.style.left = -blur * 2 + 'px'; c.style.top = -blur * 2 + 'px'; return c;
+  x.putImageData(im, 0, 0); c.box = [-blur * 2, -blur * 2, W / k - blur * 2, H / k - blur * 2]; return c;
 }
