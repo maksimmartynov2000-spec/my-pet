@@ -107,9 +107,31 @@ function skipDue(catId) {
   if (next && Core.nextDue(c, today) !== next) c.nx = { date: next, for: today };
   if (Core.canon(c) !== Core.canon(DOC.cats[catId])) putCat(c);
 }
+// Один приём, отмеченный на двух телефонах без связи, — это две записи. Показываем одну, если и время отметки одно; разное — видны обе.
+function oneDose(list) {
+  const seen = new Set();
+  return list.filter((r) => { const k = r.cat + r.slot + '|' + (r.time || ''); return !r.slot || (!seen.has(k) && !!seen.add(k)); });
+}
+const doseRecs = (catId, slot) => Object.values(DOC.recs).filter((r) => r.cat === catId && r.slot === slot);
+// Отметку приёма сняли, а потом с другого телефона пришла вторая, сделанная раньше, — снимаем и её: последнее действие важнее.
+// keys — что пришло при обмене. → сняли ли что-нибудь
+function dropUnmarked(keys) {
+  const seen = new Set();
+  let n = 0;
+  for (const k of keys) {
+    const r = k.startsWith('recs/') && DOC.recs[k.slice(5)];
+    if (!r || !r.slot || seen.has(r.cat + r.slot)) continue;
+    seen.add(r.cat + r.slot);
+    const all = doseRecs(r.cat, r.slot), off = all.reduce((m, x) => (x.d ? Math.max(m, x.u) : m), 0);
+    for (const x of all) if (!x.d && x.u < off) { DOC.recs[x.id] = Object.assign({}, x, { d: 1, u: stamp() }); n++; }
+  }
+  return n > 0;
+}
 function toggleDose(catId, slot) {
-  const taken = (IDX.slots[catId] || {})[slot];
-  if (taken) { delRec(taken.id, null); return false; }
+  if ((IDX.slots[catId] || {})[slot]) { // снимаем все отметки этого приёма — и вторую, если её сделали на другом телефоне
+    mutate(null, () => { for (const r of doseRecs(catId, slot)) if (!r.d) DOC.recs[r.id] = Object.assign({}, r, { d: 1, u: stamp() }); });
+    return false;
+  }
   const cat = DOC.cats[catId];
   putRec({ id: newId(), cat: catId, date: slot.slice(0, 10), time: slot.slice(0, 10) === todayStr() ? nowTime() : slot.slice(11), what: cat.what || '', dose: cat.dose || '', note: '', slot }, null);
   return true;
@@ -208,7 +230,7 @@ const Sync = {
       Sync.ok = true; Sync.at = Date.now(); Sync.lost = false;
       const meanwhile = lastU !== sentAt; // пока шёл обмен, здесь что-то изменили
       if (part) { if (part.last) setMark(part.last.u, part.last.key); else setMark(sentAt); }
-      let pushAll = false;
+      let pushAll = false, undone = false;
       if (res.data.ch) {
         const got = Core.cleanPart(res.data.ch);
         // весь журнал сервера: вдруг там нет того, что мы считаем отправленным (сервер начал заново), — отправим всё ещё раз
@@ -216,19 +238,20 @@ const Sync = {
           const u = store.get('pushed', 0), key = store.get('pushedKey', '');
           pushAll = Core.apply(Core.merge(Core.empty(), got), DOC).some((k) => { const i = k.indexOf('/'), x = i < 0 ? DOC[k] : DOC[k.slice(0, i)][k.slice(i + 1)]; return !afterMark({ key: k, u: x.u || 0 }, u, key); });
         }
-        if (Core.apply(DOC, got).length) { IDX = Core.index(DOC); bumpU(); store.set('doc', DOC); changed = true; }
+        const came = Core.apply(DOC, got);
+        if (came.length) { bumpU(); undone = !res.data.full && dropUnmarked(came); IDX = Core.index(DOC); bumpU(); store.set('doc', DOC); changed = true; }
       }
       store.set('seq', res.data.seq);
       if (pushAll) setMark(0);
-      const more = !!(part && part.last), left = meanwhile || pushAll || more;
+      const more = !!(part && part.last), left = meanwhile || pushAll || more || undone;
       store.set('dirty', left);
-      if (left && (meanwhile || more || ++Sync.loops < 4)) Sync.again = true;
+      if (left && (meanwhile || more || undone || ++Sync.loops < 4)) Sync.again = true;
       if (!left) Sync.loops = 0;
     } else {
       Sync.ok = res.status === 404 ? null : false;
       if (res.status === 404) Sync.lost = true; // такого кода на сервере нет
     }
-    if (changed) Splash.after(() => { refresh(true); setBadge(); }); // идёт заставка — экран под ней перерисуем потом, чтобы она не дёрнулась
+    if (changed) Splash.after(() => afterSwipe(() => { refresh(true); setBadge(); })); // идёт заставка — экран под ней перерисуем потом, чтобы она не дёрнулась
     if (Sync.again) { Sync.again = false; Sync.soon(); }
     return res.ok;
   },

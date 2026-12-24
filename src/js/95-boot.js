@@ -12,7 +12,7 @@ Splash.ready();
 
 // ---------- обмен с сервером и смена дня ----------
 function wake() {
-  if (started() && todayStr() !== DRAWN) { if (!SHEETS.length && !SLIDING) render(); setBadge(); } // открыто окно — перерисует closeSheet
+  if (started() && todayStr() !== DRAWN) { if (!SHEETS.length) afterSwipe(render); setBadge(); } // открыто окно — перерисует closeSheet
   Sync.run();
 }
 setTimeout(() => { Sync.run(); Push.refresh(); }, 400);

@@ -33,8 +33,8 @@ SCREENS.hist = () => {
       + ([v.clinic, v.reason].filter(Boolean).length ? '<span>' + [v.clinic, v.reason].filter(Boolean).map(esc).join(' · ') + '</span>' : '') + (v.notes ? '<span class="note-t">' + esc(v.notes) + '</span>' : '') + '</span>' + (v.time ? '<span class="row-r"><b>' + v.time + '</b></span>' : '') + '</button>').join('');
     x.recs.sort((a, b) => ((a.time || '99') < (b.time || '99') ? -1 : 1));
     rows += x.recs.map((r) => recRow(r, DOC.cats[r.cat])).join('');
-    for (const [cid, list] of Object.entries(x.doses)) {
-      const c = DOC.cats[cid];
+    for (const [cid, all] of Object.entries(x.doses)) {
+      const c = DOC.cats[cid], list = oneDose(all);
       list.sort((a, b) => (a.slot < b.slot ? -1 : 1));
       rows += '<button type="button" class="row" data-a="cat" data-id="' + cid + '">' + badgeHtml(c, 'sm') + '<span class="row-t"><b>' + esc(c.name) + '</b><span>' + list.length + ' ' + Core.plural(list.length, ['приём', 'приёма', 'приёмов']) + ': ' + list.map((r) => r.slot.slice(11)).join(', ') + '</span></span></button>';
     }

@@ -5,7 +5,7 @@
 // касание месяца в виде «Год» — этот месяц в виде «Месяц». Лист дописывается сам: вниз — на год, вверх — на год.
 const monthStart = (ym) => ym + '-01';
 const monthShift = (ym, n) => Core.addMonths(monthStart(ym), n).slice(0, 7);
-const CAL = { from: '', to: '', jump: true, tops: [], raf: 0, away: null }; // from/to — первый и последний месяц листа
+const CAL = { from: '', to: '', jump: true, tops: [], raf: 0, away: null, w: 0, at: null }; // from/to — первый и последний месяц листа
 const CAL_BACK = 12, CAL_AHEAD = 18, CAL_MORE = 12;
 const calMin = () => monthShift(todayStr().slice(0, 7), -120); // не дальше 10 лет назад
 const calMode = () => (store.get('calmode', 'm') === 'y' ? 'y' : 'm');
@@ -87,15 +87,18 @@ function calYears(fromM, toM) {
 const calHeadH = () => { const hd = $('.cal-head'); return hd ? hd.offsetHeight : 0; };
 const calTopOf = (sec) => sec.getBoundingClientRect().top + window.scrollY - calHeadH() + 2;
 const calSecs = () => [...document.querySelectorAll('.cal-m, .cal-y')];
-function calMeasure() { CAL.tops = calSecs().map((s) => [calTopOf(s), s.dataset.m, s.offsetHeight]); }
+function calMeasure() { CAL.w = window.innerWidth; CAL.tops = calSecs().map((s) => [calTopOf(s), s.dataset.m, s.offsetHeight]); }
 // какой месяц сейчас сверху; виден ли сегодняшний — если нет, появляется «К сегодняшнему дню»
 function calTrack() {
   CAL.raf = 0;
   if (TAB !== 'cal' || !CAL.tops.length) return;
+  if (CAL.w !== window.innerWidth) calKeep(); // экран повернули
   const y = window.scrollY + 1, H = window.innerHeight, yr = calMode() === 'y';
   let m = CAL.tops[0][1];
   for (const [t, ym] of CAL.tops) { if (t <= y) m = ym; else break; }
   VIEW.month = yr ? (VIEW.month.slice(0, 4) === m.slice(0, 4) ? VIEW.month : m) : m;
+  const sec = CAL.tops.find((x) => x[1] === m);
+  CAL.at = [m, Math.max(0, Math.min(1, (window.scrollY - sec[0]) / sec[2]))];
   const now = todayStr().slice(0, 7), key = yr ? now.slice(0, 4) + '-01' : now;
   const cur = CAL.tops.find((x) => x[1] === key);
   let away = 0; // 0 — сегодня видно, 1 — сегодня выше, −1 — ниже
@@ -106,6 +109,12 @@ function calTrack() {
     if (b) { b.classList.toggle('on', !!away); b.classList.toggle('up', away === 1); b.tabIndex = away ? 0 : -1; b.setAttribute('aria-hidden', away ? 'false' : 'true'); }
   }
   calGrow();
+}
+// Экран повернули — месяцы стали другой высоты: возвращаемся к тому же месяцу и тому же месту в нём.
+function calKeep() {
+  calMeasure();
+  const t = CAL.at && CAL.tops.find((x) => x[1] === CAL.at[0]);
+  if (t) window.scrollTo(0, Math.max(0, t[0] + t[2] * CAL.at[1]));
 }
 // дописать лист, когда до края осталось меньше полутора экранов
 function calGrow() {
@@ -147,7 +156,7 @@ AFTER.push(() => {
   calTrack();
 });
 window.addEventListener('scroll', () => { if (TAB === 'cal' && !CAL.raf) CAL.raf = requestAnimationFrame(calTrack); }, { passive: true });
-window.addEventListener('resize', () => { if (TAB === 'cal') { calMeasure(); calTrack(); } });
+window.addEventListener('resize', () => { if (TAB === 'cal') { if (CAL.w === window.innerWidth) calMeasure(); calTrack(); } });
 
 ACT['cal-day'] = (el) => {
   const d = el.dataset.d;

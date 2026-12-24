@@ -33,7 +33,7 @@ function catBody(id) {
       tiles = tile('rec-new', 'plus', 'Запись') + tile('cat-edit', 'edit', 'Изменить');
     }
   } else {
-    when = did ? '<div class="when">В прошлый раз — ' + Core.dateText(did, today) + (did === today ? '' : ', ' + days(Core.diff(today, did)) + ' назад') + '</div>' : '';
+    when = did ? '<div class="when">В прошлый раз — ' + Core.dateText(did, today) + (did >= today ? '' : ', ' + days(Core.diff(today, did)) + ' назад') + '</div>' : '';
     main = '<button type="button" class="btn pri wide" data-a="done-close" data-id="' + id + '">' + icon('check', 'bold') + 'Отметить сегодня</button>';
     tiles = tile('rec-new', 'calendar', 'Другой день') + tile('cat-edit', 'edit', 'Изменить');
   }

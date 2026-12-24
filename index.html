@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-24·65de6e5c">
+<meta name="app-build" content="2026-12-24·23cdd13b">
 <meta name="app-version" content="16">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
@@ -2207,9 +2207,31 @@ function skipDue(catId) {
   if (next && Core.nextDue(c, today) !== next) c.nx = { date: next, for: today };
   if (Core.canon(c) !== Core.canon(DOC.cats[catId])) putCat(c);
 }
+// Один приём, отмеченный на двух телефонах без связи, — это две записи. Показываем одну, если и время отметки одно; разное — видны обе.
+function oneDose(list) {
+  const seen = new Set();
+  return list.filter((r) => { const k = r.cat + r.slot + '|' + (r.time || ''); return !r.slot || (!seen.has(k) && !!seen.add(k)); });
+}
+const doseRecs = (catId, slot) => Object.values(DOC.recs).filter((r) => r.cat === catId && r.slot === slot);
+// Отметку приёма сняли, а потом с другого телефона пришла вторая, сделанная раньше, — снимаем и её: последнее действие важнее.
+// keys — что пришло при обмене. → сняли ли что-нибудь
+function dropUnmarked(keys) {
+  const seen = new Set();
+  let n = 0;
+  for (const k of keys) {
+    const r = k.startsWith('recs/') && DOC.recs[k.slice(5)];
+    if (!r || !r.slot || seen.has(r.cat + r.slot)) continue;
+    seen.add(r.cat + r.slot);
+    const all = doseRecs(r.cat, r.slot), off = all.reduce((m, x) => (x.d ? Math.max(m, x.u) : m), 0);
+    for (const x of all) if (!x.d && x.u < off) { DOC.recs[x.id] = Object.assign({}, x, { d: 1, u: stamp() }); n++; }
+  }
+  return n > 0;
+}
 function toggleDose(catId, slot) {
-  const taken = (IDX.slots[catId] || {})[slot];
-  if (taken) { delRec(taken.id, null); return false; }
+  if ((IDX.slots[catId] || {})[slot]) { // снимаем все отметки этого приёма — и вторую, если её сделали на другом телефоне
+    mutate(null, () => { for (const r of doseRecs(catId, slot)) if (!r.d) DOC.recs[r.id] = Object.assign({}, r, { d: 1, u: stamp() }); });
+    return false;
+  }
   const cat = DOC.cats[catId];
   putRec({ id: newId(), cat: catId, date: slot.slice(0, 10), time: slot.slice(0, 10) === todayStr() ? nowTime() : slot.slice(11), what: cat.what || '', dose: cat.dose || '', note: '', slot }, null);
   return true;
@@ -2308,7 +2330,7 @@ const Sync = {
       Sync.ok = true; Sync.at = Date.now(); Sync.lost = false;
       const meanwhile = lastU !== sentAt; // пока шёл обмен, здесь что-то изменили
       if (part) { if (part.last) setMark(part.last.u, part.last.key); else setMark(sentAt); }
-      let pushAll = false;
+      let pushAll = false, undone = false;
       if (res.data.ch) {
         const got = Core.cleanPart(res.data.ch);
         // весь журнал сервера: вдруг там нет того, что мы считаем отправленным (сервер начал заново), — отправим всё ещё раз
@@ -2316,19 +2338,20 @@ const Sync = {
           const u = store.get('pushed', 0), key = store.get('pushedKey', '');
           pushAll = Core.apply(Core.merge(Core.empty(), got), DOC).some((k) => { const i = k.indexOf('/'), x = i < 0 ? DOC[k] : DOC[k.slice(0, i)][k.slice(i + 1)]; return !afterMark({ key: k, u: x.u || 0 }, u, key); });
         }
-        if (Core.apply(DOC, got).length) { IDX = Core.index(DOC); bumpU(); store.set('doc', DOC); changed = true; }
+        const came = Core.apply(DOC, got);
+        if (came.length) { bumpU(); undone = !res.data.full && dropUnmarked(came); IDX = Core.index(DOC); bumpU(); store.set('doc', DOC); changed = true; }
       }
       store.set('seq', res.data.seq);
       if (pushAll) setMark(0);
-      const more = !!(part && part.last), left = meanwhile || pushAll || more;
+      const more = !!(part && part.last), left = meanwhile || pushAll || more || undone;
       store.set('dirty', left);
-      if (left && (meanwhile || more || ++Sync.loops < 4)) Sync.again = true;
+      if (left && (meanwhile || more || undone || ++Sync.loops < 4)) Sync.again = true;
       if (!left) Sync.loops = 0;
     } else {
       Sync.ok = res.status === 404 ? null : false;
       if (res.status === 404) Sync.lost = true; // такого кода на сервере нет
     }
-    if (changed) Splash.after(() => { refresh(true); setBadge(); }); // идёт заставка — экран под ней перерисуем потом, чтобы она не дёрнулась
+    if (changed) Splash.after(() => afterSwipe(() => { refresh(true); setBadge(); })); // идёт заставка — экран под ней перерисуем потом, чтобы она не дёрнулась
     if (Sync.again) { Sync.again = false; Sync.soon(); }
     return res.ok;
   },
@@ -2478,7 +2501,7 @@ const subOf = (x) => [x.what, x.dose].filter(Boolean).map(esc).join(' · ');
 const days = (n) => n + ' ' + Core.plural(n, ['день', 'дня', 'дней']);
 
 function render() {
-  const app = $('#app'), tabs = $('#tabs');
+  const app = $('#app'), tabs = $('#tabs'), strip = $('.hscroll', app), stripX = strip ? strip.scrollLeft : 0;
   if (!started()) {
     tabs.hidden = true;
     app.className = '';
@@ -2489,6 +2512,7 @@ function render() {
   DRAWN = todayStr();
   app.className = '';
   app.innerHTML = SCREENS[TAB]();
+  if (stripX && $('.hscroll', app)) $('.hscroll', app).scrollLeft = stripX; // лента фильтров «Истории» остаётся на месте
   for (const f of AFTER) f();
   tabs.hidden = false;
   tabs.innerHTML = TABS.map((t) => (t
@@ -2610,8 +2634,12 @@ function slide(dir, to) {
   const panes = REDUCED() ? [] : pgBuild(z, { [dir]: to });
   pgFinish(z, panes, dir, to, 0, 0);
 }
+// Палец ведёт ленту или она доезжает: перерисовка сейчас оборвала бы жест.
+let touching = () => false;
+const afterSwipe = (fn) => { if (SLIDING || touching()) setTimeout(() => afterSwipe(fn), 350); else fn(); };
 (() => {
-  let s = null;
+  let s = null, at = 0;
+  touching = () => !!s && Date.now() - at < 3000; // конец касания мог не прийти — ждём не дольше трёх секунд
   document.addEventListener('touchstart', (e) => {
     if (s) pgClear(s.panes); // добавился второй палец — убрать соседей, иначе лента осталась бы сдвинутой
     s = null;
@@ -2619,6 +2647,7 @@ function slide(dir, to) {
     const z = zonesOf(TAB).find((x) => e.target.closest(x.area));
     if (!z) return;
     const t = e.touches[0], cur = z.cur();
+    at = Date.now();
     s = { x: t.clientX, y: t.clientY, dx: 0, mode: 0, z, pts: [[Date.now(), t.clientX]] };
     // соседей ставим сразу при касании: пока палец сдвинется, они уже готовы — лента не дёргается в начале
     s.to = { 1: z.step(cur, 1), '-1': z.step(cur, -1) };
@@ -2626,6 +2655,7 @@ function slide(dir, to) {
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
     if (!s) return;
+    at = Date.now();
     const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
     if (!s.mode) {
       if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
@@ -2960,14 +2990,15 @@ function dayLists(d, m, today) {
   // приёмы курса, отмеченные в день, когда больше нечего отмечать, — тоже галочками
   // (и отмеченные по прежнему расписанию, если время приёмов потом поменяли)
   const shown = new Set(m.plan.filter((x) => x.course).flatMap((x) => Core.slotsOn(x.cat, d).map((sl) => x.cat.id + sl)));
-  list += m.done.filter((x) => x.rec.slot && !shown.has(x.cat.id + x.rec.slot)).map((x) => taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.rec), time: x.rec.slot.slice(11), go: 'dose', slot: x.rec.slot, done: true })).join('');
+  const kept = new Set(oneDose(m.done.map((x) => x.rec)));
+  list += m.done.filter((x) => x.rec.slot && kept.has(x.rec) && !shown.has(x.cat.id + x.rec.slot)).map((x) => taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.rec), time: x.rec.slot.slice(11), go: 'dose', slot: x.rec.slot, done: true })).join('');
   const recs = m.done.filter((x) => !x.rec.slot);
   return { tasks: list, recs: recs.map((x) => recRow(x.rec, x.cat)).join(''), nRecs: recs.filter((x) => !x.rec.skip).length };
 }
 function otherDay(d, today) {
   const m = Core.marks(DOC, IDX, d, d, today)[d] || { done: [], plan: [], visits: [] };
   const L = dayLists(d, m, today), n = Core.diff(d, today), past = n < 0;
-  const plan = m.plan.reduce((k, x) => k + (x.course ? x.left : 1), 0), doses = m.done.filter((x) => x.rec.slot).length, done = L.nRecs + doses;
+  const plan = m.plan.reduce((k, x) => k + (x.course ? x.left : 1), 0), doses = oneDose(m.done.map((x) => x.rec)).filter((r) => r.slot).length, done = L.nRecs + doses;
   let ring, title, sub;
   if (past) {
     ring = ringHtml(done ? (plan ? done / (done + plan) : 1) : 0, done ? '<b>' + done + '</b>' : icon('paw'));
@@ -3031,7 +3062,7 @@ function dayBody(d) {
   const dosesLeft = a.doses.filter((x) => !x.rec).length;
   const left = a.due.length + dosesLeft;
   const nowSlots = new Set(a.doses.map((x) => x.cat.id + x.slot));
-  const doneRecs = a.done.filter((r) => !r.slot || !nowSlots.has(r.cat + r.slot)); // приёмы по прежнему расписанию — тоже в «Сделано»
+  const doneRecs = oneDose(a.done).filter((r) => !r.slot || !nowSlots.has(r.cat + r.slot)); // приёмы по прежнему расписанию — тоже в «Сделано»
   const doneN = doneRecs.filter((r) => !r.skip).length + (a.doses.length - dosesLeft);
   const total = left + doneN;
   let title, sub, ring;
@@ -3103,7 +3134,7 @@ ACT.dose = (el) => {
 // касание месяца в виде «Год» — этот месяц в виде «Месяц». Лист дописывается сам: вниз — на год, вверх — на год.
 const monthStart = (ym) => ym + '-01';
 const monthShift = (ym, n) => Core.addMonths(monthStart(ym), n).slice(0, 7);
-const CAL = { from: '', to: '', jump: true, tops: [], raf: 0, away: null }; // from/to — первый и последний месяц листа
+const CAL = { from: '', to: '', jump: true, tops: [], raf: 0, away: null, w: 0, at: null }; // from/to — первый и последний месяц листа
 const CAL_BACK = 12, CAL_AHEAD = 18, CAL_MORE = 12;
 const calMin = () => monthShift(todayStr().slice(0, 7), -120); // не дальше 10 лет назад
 const calMode = () => (store.get('calmode', 'm') === 'y' ? 'y' : 'm');
@@ -3185,15 +3216,18 @@ function calYears(fromM, toM) {
 const calHeadH = () => { const hd = $('.cal-head'); return hd ? hd.offsetHeight : 0; };
 const calTopOf = (sec) => sec.getBoundingClientRect().top + window.scrollY - calHeadH() + 2;
 const calSecs = () => [...document.querySelectorAll('.cal-m, .cal-y')];
-function calMeasure() { CAL.tops = calSecs().map((s) => [calTopOf(s), s.dataset.m, s.offsetHeight]); }
+function calMeasure() { CAL.w = window.innerWidth; CAL.tops = calSecs().map((s) => [calTopOf(s), s.dataset.m, s.offsetHeight]); }
 // какой месяц сейчас сверху; виден ли сегодняшний — если нет, появляется «К сегодняшнему дню»
 function calTrack() {
   CAL.raf = 0;
   if (TAB !== 'cal' || !CAL.tops.length) return;
+  if (CAL.w !== window.innerWidth) calKeep(); // экран повернули
   const y = window.scrollY + 1, H = window.innerHeight, yr = calMode() === 'y';
   let m = CAL.tops[0][1];
   for (const [t, ym] of CAL.tops) { if (t <= y) m = ym; else break; }
   VIEW.month = yr ? (VIEW.month.slice(0, 4) === m.slice(0, 4) ? VIEW.month : m) : m;
+  const sec = CAL.tops.find((x) => x[1] === m);
+  CAL.at = [m, Math.max(0, Math.min(1, (window.scrollY - sec[0]) / sec[2]))];
   const now = todayStr().slice(0, 7), key = yr ? now.slice(0, 4) + '-01' : now;
   const cur = CAL.tops.find((x) => x[1] === key);
   let away = 0; // 0 — сегодня видно, 1 — сегодня выше, −1 — ниже
@@ -3204,6 +3238,12 @@ function calTrack() {
     if (b) { b.classList.toggle('on', !!away); b.classList.toggle('up', away === 1); b.tabIndex = away ? 0 : -1; b.setAttribute('aria-hidden', away ? 'false' : 'true'); }
   }
   calGrow();
+}
+// Экран повернули — месяцы стали другой высоты: возвращаемся к тому же месяцу и тому же месту в нём.
+function calKeep() {
+  calMeasure();
+  const t = CAL.at && CAL.tops.find((x) => x[1] === CAL.at[0]);
+  if (t) window.scrollTo(0, Math.max(0, t[0] + t[2] * CAL.at[1]));
 }
 // дописать лист, когда до края осталось меньше полутора экранов
 function calGrow() {
@@ -3245,7 +3285,7 @@ AFTER.push(() => {
   calTrack();
 });
 window.addEventListener('scroll', () => { if (TAB === 'cal' && !CAL.raf) CAL.raf = requestAnimationFrame(calTrack); }, { passive: true });
-window.addEventListener('resize', () => { if (TAB === 'cal') { calMeasure(); calTrack(); } });
+window.addEventListener('resize', () => { if (TAB === 'cal') { if (CAL.w === window.innerWidth) calMeasure(); calTrack(); } });
 
 ACT['cal-day'] = (el) => {
   const d = el.dataset.d;
@@ -3306,8 +3346,8 @@ SCREENS.hist = () => {
       + ([v.clinic, v.reason].filter(Boolean).length ? '<span>' + [v.clinic, v.reason].filter(Boolean).map(esc).join(' · ') + '</span>' : '') + (v.notes ? '<span class="note-t">' + esc(v.notes) + '</span>' : '') + '</span>' + (v.time ? '<span class="row-r"><b>' + v.time + '</b></span>' : '') + '</button>').join('');
     x.recs.sort((a, b) => ((a.time || '99') < (b.time || '99') ? -1 : 1));
     rows += x.recs.map((r) => recRow(r, DOC.cats[r.cat])).join('');
-    for (const [cid, list] of Object.entries(x.doses)) {
-      const c = DOC.cats[cid];
+    for (const [cid, all] of Object.entries(x.doses)) {
+      const c = DOC.cats[cid], list = oneDose(all);
       list.sort((a, b) => (a.slot < b.slot ? -1 : 1));
       rows += '<button type="button" class="row" data-a="cat" data-id="' + cid + '">' + badgeHtml(c, 'sm') + '<span class="row-t"><b>' + esc(c.name) + '</b><span>' + list.length + ' ' + Core.plural(list.length, ['приём', 'приёма', 'приёмов']) + ': ' + list.map((r) => r.slot.slice(11)).join(', ') + '</span></span></button>';
     }
@@ -3550,7 +3590,7 @@ function catBody(id) {
       tiles = tile('rec-new', 'plus', 'Запись') + tile('cat-edit', 'edit', 'Изменить');
     }
   } else {
-    when = did ? '<div class="when">В прошлый раз — ' + Core.dateText(did, today) + (did === today ? '' : ', ' + days(Core.diff(today, did)) + ' назад') + '</div>' : '';
+    when = did ? '<div class="when">В прошлый раз — ' + Core.dateText(did, today) + (did >= today ? '' : ', ' + days(Core.diff(today, did)) + ' назад') + '</div>' : '';
     main = '<button type="button" class="btn pri wide" data-a="done-close" data-id="' + id + '">' + icon('check', 'bold') + 'Отметить сегодня</button>';
     tiles = tile('rec-new', 'calendar', 'Другой день') + tile('cat-edit', 'edit', 'Изменить');
   }
@@ -3980,7 +4020,7 @@ Splash.ready();
 
 // ---------- обмен с сервером и смена дня ----------
 function wake() {
-  if (started() && todayStr() !== DRAWN) { if (!SHEETS.length && !SLIDING) render(); setBadge(); } // открыто окно — перерисует closeSheet
+  if (started() && todayStr() !== DRAWN) { if (!SHEETS.length) afterSwipe(render); setBadge(); } // открыто окно — перерисует closeSheet
   Sync.run();
 }
 setTimeout(() => { Sync.run(); Push.refresh(); }, 400);
