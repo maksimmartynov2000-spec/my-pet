@@ -17,7 +17,7 @@ const { pathToFileURL } = require('url');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, '.work', 'check');
-// Полная проверка идёт частями одновременно (part=view | flow,small | two,push,upd,off | big | fix | splash) — так вдвое быстрее.
+// Полная проверка идёт частями одновременно (part=view | flow,small | two,push,upd,off | big | fix | day | splash) — так вдвое быстрее.
 const PART = (process.argv.find((a) => a.startsWith('part=')) || '').slice(5);
 const part = (key, title) => { if (PART && !PART.split(',').includes(key)) return false; console.log(title + ':'); return true; };
 const SITE = path.join(ROOT, '.work', 'site' + (PART ? '-' + PART.split(',')[0] : ''));
@@ -66,7 +66,7 @@ function demo() {
 
 if (!PART && !process.argv.includes('quick')) {
   const { spawn } = require('child_process');
-  Promise.all(['view', 'flow,small', 'two,push,upd,off', 'big', 'fix', 'splash'].map((x) => new Promise((done) => {
+  Promise.all(['view', 'flow,small', 'two,push,upd,off', 'big', 'fix', 'day', 'splash'].map((x) => new Promise((done) => {
     let out = '';
     const c = spawn(process.execPath, [__filename, 'part=' + x], { env: process.env });
     c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
@@ -111,7 +111,7 @@ if (!PART && !process.argv.includes('quick')) {
   const errors = [];
   // o: {w, h, doc (журнал заранее), splash, sw, clock, reduced, ua}
   async function open(o) {
-    const ctx = await browser.newContext({ viewport: { width: o.w || 393, height: o.h || 852 }, deviceScaleFactor: o.dpr || 1, hasTouch: true, isMobile: (o.w || 393) < 700, colorScheme: 'dark', locale: 'ru-RU', timezoneId: o.tz || 'Asia/Makassar', reducedMotion: o.reduced ? 'reduce' : 'no-preference', userAgent: o.ua, acceptDownloads: true, serviceWorkers: o.sw ? 'allow' : 'block' });
+    const ctx = await browser.newContext({ viewport: { width: o.w || 393, height: o.h || 852 }, deviceScaleFactor: o.dpr || 1, hasTouch: true, isMobile: (o.w || 393) < 700, colorScheme: 'dark', locale: 'ru-RU', timezoneId: o.tz === null ? undefined : o.tz || 'Asia/Makassar', reducedMotion: o.reduced ? 'reduce' : 'no-preference', userAgent: o.ua, acceptDownloads: true, serviceWorkers: o.sw ? 'allow' : 'block' });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text()); });
@@ -730,6 +730,94 @@ if (!PART && !process.argv.includes('quick')) {
     await H.page.locator('.hscroll .chip').last().click(); await H.page.waitForTimeout(200);
     ok(await H.page.evaluate(() => { const r = document.querySelector('.hscroll .on').getBoundingClientRect(); return document.querySelector('.hscroll').scrollLeft > 50 && r.left >= 0 && r.right <= innerWidth + 1; }), '«История»: выбранный фильтр остаётся на виду, лента не прыгает');
     await H.ctx.close();
+  }
+
+  // ================= новые сутки — «Сегодня» на сегодняшнем дне (версия 17) =================
+  if (part('day', 'Новые сутки')) {
+    const BALI = 'Asia/Makassar', LA = 'America/Los_Angeles', EAST = 'Pacific/Kiritimati';
+    // телефон, у которого можно менять часы, пояс и сворачивать приложение
+    async function phone(iso, tz) {
+      const X = await open({ doc: demo(), clock: true, tz: null }), p = X.page, c = await X.ctx.newCDPSession(p);
+      const zone = (z) => c.send('Emulation.setTimezoneOverride', { timezoneId: z });
+      const vis = (v) => p.evaluate((s) => { Object.defineProperty(document, 'visibilityState', { value: s, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, v);
+      const at = (t) => p.clock.setSystemTime(new Date(t));
+      await zone(tz || BALI); await at(iso); await p.evaluate(() => { go('today'); }); await vis('hidden'); await vis('visible'); await p.waitForTimeout(100);
+      return { ctx: X.ctx, page: p, c, zone, vis, at, day: () => p.evaluate(() => shownDay() + ' ' + document.querySelector('#app h1').textContent),
+        look: async (d) => { await p.evaluate((x) => { VIEW.tday = x; render(); }, d); }, away: async (t, z) => { await vis('hidden'); if (z) await zone(z); await at(t); await vis('visible'); await p.waitForTimeout(150); } };
+    }
+    let P = await phone('2026-12-19T10:00:00+08:00');
+    await P.look('2026-12-18'); await P.page.evaluate(() => window.scrollTo(0, 40));
+    const y0 = await P.page.evaluate(() => window.scrollY);
+    await P.away('2026-12-19T22:00:00+08:00');
+    ok(await P.day() === '2026-12-18 Вчера' && await P.page.evaluate(() => window.scrollY) === y0, 'вернулись в те же сутки — просмотренный день и место на экране прежние');
+    await P.away('2026-12-22T09:00:00+08:00');
+    ok(await P.day() === '2026-12-22 Сегодня' && await P.page.evaluate(() => window.scrollY) === 0, 'вернулись через три дня — открыт сегодняшний день: ' + await P.day());
+    await P.look('2026-12-25'); await P.away('2026-12-23T00:05:00+08:00');
+    ok(await P.day() === '2026-12-23 Сегодня', 'смотрели будущий день, вернулись после полуночи — сегодняшний');
+    // возвращение, при котором часы приложения сработали раньше события
+    await P.look('2026-12-20'); await P.vis('hidden'); await P.at('2026-12-24T09:00:00+08:00');
+    await P.page.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true }); wake(); document.dispatchEvent(new Event('visibilitychange')); });
+    ok(await P.day() === '2026-12-24 Сегодня', 'проверка по часам опередила событие возврата — всё равно сегодняшний');
+    await P.page.evaluate(() => go('cal')); await P.page.evaluate(() => { VIEW.tday = '2026-12-20'; render(); }); await P.away('2026-12-25T09:00:00+08:00');
+    ok(await P.page.evaluate(() => TAB === 'cal' && !VIEW.tday && document.querySelector('.cd.now').dataset.d === '2026-12-25'), 'был открыт календарь — он и остаётся, сегодняшний день в нём новый');
+    await P.ctx.close();
+
+    // полночь при открытом приложении
+    P = await phone('2026-12-19T23:59:20+08:00');
+    await P.page.clock.runFor(70000);
+    ok(await P.day() === '2026-12-20 Сегодня', 'полночь при открытом приложении — «Сегодня» перешло на новый день');
+    await P.look('2026-12-17'); await P.at('2026-12-20T23:59:20+08:00'); await P.page.clock.runFor(70000);
+    ok((await P.day()).startsWith('2026-12-17'), 'смотрят другой день, и наступила полночь — день из-под рук не уходит');
+    await P.ctx.close();
+
+    // открыто окно с заметкой
+    P = await phone('2026-12-19T10:00:00+08:00');
+    await P.look('2026-12-18'); await P.page.evaluate(() => ACT.rec({ dataset: { id: 'rec0009' } })); await P.page.waitForTimeout(400);
+    await P.page.fill('.sheet-wrap.on [data-f="note"]', 'пишу заметку');
+    await P.away('2026-12-21T09:00:00+08:00'); await P.page.clock.runFor(2000);
+    ok((await P.day()).startsWith('2026-12-18') && await P.page.inputValue('.sheet-wrap.on [data-f="note"]') === 'пишу заметку', 'открыто окно — набранная заметка и день под ним на месте');
+    await P.page.locator('.sheet-wrap.on [data-a="rec-save"]').click(); await P.page.clock.runFor(1000); await P.page.waitForTimeout(100);
+    ok(await P.day() === '2026-12-21 Сегодня' && await P.page.evaluate(() => DOC.recs.rec0009.note === 'пишу заметку' && DOC.recs.rec0009.date === '2026-12-18'), 'сохранили — заметка в своей записи, открылся сегодняшний день');
+    // начатый жест
+    await P.look('2026-12-18');
+    const y = await P.page.evaluate(() => { const r = document.querySelector('#tswipe .hero').getBoundingClientRect(); return Math.round(r.top + r.height / 2); });
+    const touch = (type, x) => P.c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await P.vis('hidden'); await P.at('2026-12-22T09:00:00+08:00');
+    await touch('touchStart', 320); for (let i = 1; i <= 5; i++) await touch('touchMove', 320 - i * 15);
+    await P.vis('visible'); await P.page.waitForTimeout(100);
+    ok(await P.page.evaluate(moved, '#tswipe') && await P.page.evaluate(() => shownDay()) === '2026-12-18', 'начатый жест не обрывается');
+    for (let i = 6; i <= 14; i++) await touch('touchMove', 320 - i * 15);
+    await touch('touchEnd'); await P.page.waitForTimeout(700); await P.page.clock.runFor(1000); await P.page.waitForTimeout(100);
+    ok(await P.day() === '2026-12-22 Сегодня', 'жест закончился — открылся сегодняшний день: ' + await P.day());
+    await P.ctx.close();
+
+    // перелёты
+    P = await phone('2026-12-19T20:00:00+08:00');
+    await P.look('2026-12-17'); await P.away('2026-12-19T21:00:00+08:00', EAST);
+    ok(await P.day() === '2026-12-20 Сегодня', 'перелёт на восток, там уже 20-е — открыт сегодняшний день');
+    await P.look('2026-12-17'); await P.away('2026-12-20T03:00:00+08:00');
+    ok((await P.day()).startsWith('2026-12-17'), 'там же, те же сутки — просмотренный день остаётся');
+    await P.zone(BALI); await P.at('2026-12-19T08:00:00+08:00'); await P.vis('hidden'); await P.vis('visible'); await P.look('2026-12-16');
+    await P.away('2026-12-19T10:00:00+08:00', LA);
+    ok(await P.day() === '2026-12-18 Сегодня', 'перелёт на запад, там ещё 18-е — открыт сегодняшний день: ' + await P.day());
+    await P.look('2026-12-16'); await P.away('2026-12-19T12:00:00+08:00');
+    ok((await P.day()).startsWith('2026-12-16'), 'на западе те же сутки — просмотренный день остаётся');
+    await P.ctx.close();
+
+    // обновление в фоне: сутки те же и другие
+    for (const [back, want, what] of [['2026-12-19T12:00:00+08:00', '2026-12-18', 'те же сутки — тот же день'], ['2026-12-21T12:00:00+08:00', '2026-12-21', 'новые сутки — сегодняшний день']]) {
+      const U = await open({ doc: demo(), clock: true }), p = U.page;
+      await p.evaluate(() => { VIEW.tday = '2026-12-18'; render(); window.scrollTo(0, 40); }); const y1 = await p.evaluate(() => window.scrollY);
+      await p.evaluate(() => { Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+      await p.clock.setSystemTime(new Date(back));
+      put('2026-01-09·iiiiiiii', '9');
+      await p.evaluate(() => { window.__upd.check(); });
+      const came = await p.waitForFunction(() => window.__upd && window.__upd.build === '2026-01-09·iiiiiiii', null, { timeout: 6000 }).then(() => true, () => false);
+      await p.waitForTimeout(300);
+      const r = await p.evaluate(() => [shownDay(), window.scrollY]);
+      ok(came && r[0] === want && r[1] === (want === '2026-12-18' ? y1 : 0), 'обновилось в фоне, ' + what + ' (' + r.join(', ') + ')');
+      await U.ctx.close(); put('2026-01-01·aaaaaaaa');
+    }
   }
 
   // ================= большой журнал: обмен частями (версия 16) =================

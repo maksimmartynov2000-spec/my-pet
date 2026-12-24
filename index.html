@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-24·26d3a61a">
-<meta name="app-version" content="16">
+<meta name="app-build" content="2026-12-24·90cd8dba">
+<meta name="app-version" content="17">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#17110C">
@@ -2735,7 +2735,8 @@ function closeSheet(all) {
   if (sh.opts.onClose) sh.opts.onClose();
   if (!SHEETS.length) {
     document.documentElement.classList.remove('lock');
-    if (started() && DRAWN && DRAWN !== todayStr()) render(); // пока окно было открыто, наступил новый день
+    if (newDay) setTimeout(openToday, 60); // и человек вернулся в новые сутки
+    else if (started() && DRAWN && DRAWN !== todayStr()) render(); // пока окно было открыто, наступил новый день
     setTimeout(() => updTick(true), REDUCED() ? 50 : 400); // ждала новая версия — включится, когда окно уехало
   }
   if (all && SHEETS.length) closeSheet(true);
@@ -4053,19 +4054,40 @@ const BUILD = (document.querySelector('meta[name="app-build"]') || {}).content |
 // включилась новая версия — открываемся на том же месте, где человек был
 const UPDATED = (() => { const u = updGet(); return u && u.to === BUILD ? u : null; })();
 if (UPDATED && UPDATED.view) Object.assign(VIEW, UPDATED.view);
+// обновилась в фоне, а сутки уже другие — открываем сегодняшний день (у версии 16 вместо дня — только время обновления)
+if (UPDATED && VIEW.tday && (UPDATED.day || Core.localDate(new Date(UPDATED.at || 0))) !== todayStr()) { VIEW.tday = ''; if (TAB === 'today') UPDATED.y = 0; }
 render();
 if (UPDATED) { document.documentElement.classList.add('arrive'); if (TAB !== 'cal') window.scrollTo(0, UPDATED.y || 0); }
 setBadge();
 Splash.ready();
 
 // ---------- обмен с сервером и смена дня ----------
+// С прошлого раза наступили другие сутки — «Сегодня» открывается на сегодняшнем дне (решение от 24.12.2026); в те же сутки
+// просмотренный день остаётся. Открыто окно, набирают текст или листают — ждём, когда человек закончит.
+// Сутки — по часам телефона (todayStr), как и весь экран. SEEN — какой день был, когда приложением пользовались.
+let SEEN = todayStr(), AWAY = document.visibilityState === 'hidden', newDay = false, newDayT = 0;
+function leave() { if (!AWAY) { AWAY = true; SEEN = todayStr(); } }
+function openToday() {
+  clearTimeout(newDayT);
+  if (!newDay) return;
+  if (isBusy() || touching()) { newDayT = setTimeout(openToday, 350); return; }
+  newDay = false;
+  const other = !!VIEW.tday;
+  VIEW.tday = '';
+  if (other && TAB === 'today') window.scrollTo(0, 0);
+  render(); setBadge();
+}
 function wake() {
+  if (AWAY) { AWAY = false; if (started() && todayStr() !== SEEN) newDay = true; }
+  SEEN = todayStr();
+  if (newDay) { openToday(); Sync.run(); return; }
   if (started() && todayStr() !== DRAWN) { if (!SHEETS.length) afterSwipe(render); setBadge(); } // открыто окно — перерисует closeSheet
   Sync.run();
 }
 setTimeout(() => { Sync.run(); Push.refresh(); }, 400);
 setInterval(() => { if (document.visibilityState === 'visible') wake(); }, 60000);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') wake(); else leave(); });
+window.addEventListener('pagehide', leave);
 window.addEventListener('online', () => Sync.run());
 window.addEventListener('pageshow', (e) => { if (e.persisted) wake(); });
 
@@ -4142,7 +4164,7 @@ function updTick(now) {
 function updGo() {
   updGoing = true;
   const tried = updGet();
-  updPut({ to: updNew, ver: updVer, from: VERSION, at: Date.now(), n: tried && tried.to === updNew ? (tried.n || 0) + 1 : 1, view: Object.assign({}, VIEW), y: window.scrollY });
+  updPut({ to: updNew, ver: updVer, from: VERSION, at: Date.now(), n: tried && tried.to === updNew ? (tried.n || 0) + 1 : 1, day: newDay ? '-' : AWAY ? SEEN : todayStr(), view: Object.assign({}, VIEW), y: window.scrollY });
   const go = () => location.replace(location.pathname + '?v=' + encodeURIComponent(updNew) + location.hash);
   if (document.visibilityState === 'hidden' || Splash.ending || REDUCED()) go();
   else { document.documentElement.classList.add('leaving'); setTimeout(go, 190); }
