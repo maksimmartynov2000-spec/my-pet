@@ -109,14 +109,15 @@ function dayLists(d, m, today) {
   // приёмы курса, отмеченные в день, когда больше нечего отмечать, — тоже галочками
   // (и отмеченные по прежнему расписанию, если время приёмов потом поменяли)
   const shown = new Set(m.plan.filter((x) => x.course).flatMap((x) => Core.slotsOn(x.cat, d).map((sl) => x.cat.id + sl)));
-  list += m.done.filter((x) => x.rec.slot && !shown.has(x.cat.id + x.rec.slot)).map((x) => taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.rec), time: x.rec.slot.slice(11), go: 'dose', slot: x.rec.slot, done: true })).join('');
+  const kept = new Set(oneDose(m.done.map((x) => x.rec)));
+  list += m.done.filter((x) => x.rec.slot && kept.has(x.rec) && !shown.has(x.cat.id + x.rec.slot)).map((x) => taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.rec), time: x.rec.slot.slice(11), go: 'dose', slot: x.rec.slot, done: true })).join('');
   const recs = m.done.filter((x) => !x.rec.slot);
   return { tasks: list, recs: recs.map((x) => recRow(x.rec, x.cat)).join(''), nRecs: recs.filter((x) => !x.rec.skip).length };
 }
 function otherDay(d, today) {
   const m = Core.marks(DOC, IDX, d, d, today)[d] || { done: [], plan: [], visits: [] };
   const L = dayLists(d, m, today), n = Core.diff(d, today), past = n < 0;
-  const plan = m.plan.reduce((k, x) => k + (x.course ? x.left : 1), 0), doses = m.done.filter((x) => x.rec.slot).length, done = L.nRecs + doses;
+  const plan = m.plan.reduce((k, x) => k + (x.course ? x.left : 1), 0), doses = oneDose(m.done.map((x) => x.rec)).filter((r) => r.slot).length, done = L.nRecs + doses;
   let ring, title, sub;
   if (past) {
     ring = ringHtml(done ? (plan ? done / (done + plan) : 1) : 0, done ? '<b>' + done + '</b>' : icon('paw'));
@@ -180,7 +181,7 @@ function dayBody(d) {
   const dosesLeft = a.doses.filter((x) => !x.rec).length;
   const left = a.due.length + dosesLeft;
   const nowSlots = new Set(a.doses.map((x) => x.cat.id + x.slot));
-  const doneRecs = a.done.filter((r) => !r.slot || !nowSlots.has(r.cat + r.slot)); // приёмы по прежнему расписанию — тоже в «Сделано»
+  const doneRecs = oneDose(a.done).filter((r) => !r.slot || !nowSlots.has(r.cat + r.slot)); // приёмы по прежнему расписанию — тоже в «Сделано»
   const doneN = doneRecs.filter((r) => !r.skip).length + (a.doses.length - dosesLeft);
   const total = left + doneN;
   let title, sub, ring;

@@ -13,7 +13,7 @@ const subOf = (x) => [x.what, x.dose].filter(Boolean).map(esc).join(' · ');
 const days = (n) => n + ' ' + Core.plural(n, ['день', 'дня', 'дней']);
 
 function render() {
-  const app = $('#app'), tabs = $('#tabs');
+  const app = $('#app'), tabs = $('#tabs'), strip = $('.hscroll', app), stripX = strip ? strip.scrollLeft : 0;
   if (!started()) {
     tabs.hidden = true;
     app.className = '';
@@ -24,6 +24,7 @@ function render() {
   DRAWN = todayStr();
   app.className = '';
   app.innerHTML = SCREENS[TAB]();
+  if (stripX && $('.hscroll', app)) $('.hscroll', app).scrollLeft = stripX; // лента фильтров «Истории» остаётся на месте
   for (const f of AFTER) f();
   tabs.hidden = false;
   tabs.innerHTML = TABS.map((t) => (t
@@ -145,8 +146,12 @@ function slide(dir, to) {
   const panes = REDUCED() ? [] : pgBuild(z, { [dir]: to });
   pgFinish(z, panes, dir, to, 0, 0);
 }
+// Палец ведёт ленту или она доезжает: перерисовка сейчас оборвала бы жест.
+let touching = () => false;
+const afterSwipe = (fn) => { if (SLIDING || touching()) setTimeout(() => afterSwipe(fn), 350); else fn(); };
 (() => {
-  let s = null;
+  let s = null, at = 0;
+  touching = () => !!s && Date.now() - at < 3000; // конец касания мог не прийти — ждём не дольше трёх секунд
   document.addEventListener('touchstart', (e) => {
     if (s) pgClear(s.panes); // добавился второй палец — убрать соседей, иначе лента осталась бы сдвинутой
     s = null;
@@ -154,6 +159,7 @@ function slide(dir, to) {
     const z = zonesOf(TAB).find((x) => e.target.closest(x.area));
     if (!z) return;
     const t = e.touches[0], cur = z.cur();
+    at = Date.now();
     s = { x: t.clientX, y: t.clientY, dx: 0, mode: 0, z, pts: [[Date.now(), t.clientX]] };
     // соседей ставим сразу при касании: пока палец сдвинется, они уже готовы — лента не дёргается в начале
     s.to = { 1: z.step(cur, 1), '-1': z.step(cur, -1) };
@@ -161,6 +167,7 @@ function slide(dir, to) {
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
     if (!s) return;
+    at = Date.now();
     const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
     if (!s.mode) {
       if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {

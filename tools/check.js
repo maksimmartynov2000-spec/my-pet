@@ -17,7 +17,7 @@ const { pathToFileURL } = require('url');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, '.work', 'check');
-// Полная проверка идёт четырьмя частями одновременно (part=view | flow,small | two,push,upd,off | splash) — так вдвое быстрее.
+// Полная проверка идёт частями одновременно (part=view | flow,small | two,push,upd,off | big | fix | splash) — так вдвое быстрее.
 const PART = (process.argv.find((a) => a.startsWith('part=')) || '').slice(5);
 const part = (key, title) => { if (PART && !PART.split(',').includes(key)) return false; console.log(title + ':'); return true; };
 const SITE = path.join(ROOT, '.work', 'site' + (PART ? '-' + PART.split(',')[0] : ''));
@@ -66,7 +66,7 @@ function demo() {
 
 if (!PART && !process.argv.includes('quick')) {
   const { spawn } = require('child_process');
-  Promise.all(['view', 'flow,small', 'two,push,upd,off', 'splash'].map((x) => new Promise((done) => {
+  Promise.all(['view', 'flow,small', 'two,push,upd,off', 'big', 'fix', 'splash'].map((x) => new Promise((done) => {
     let out = '';
     const c = spawn(process.execPath, [__filename, 'part=' + x], { env: process.env });
     c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
@@ -111,7 +111,7 @@ if (!PART && !process.argv.includes('quick')) {
   const errors = [];
   // o: {w, h, doc (журнал заранее), splash, sw, clock, reduced, ua}
   async function open(o) {
-    const ctx = await browser.newContext({ viewport: { width: o.w || 393, height: o.h || 852 }, deviceScaleFactor: o.dpr || 1, hasTouch: true, isMobile: (o.w || 393) < 700, colorScheme: 'dark', locale: 'ru-RU', timezoneId: 'Asia/Makassar', reducedMotion: o.reduced ? 'reduce' : 'no-preference', userAgent: o.ua, acceptDownloads: true, serviceWorkers: o.sw ? 'allow' : 'block' });
+    const ctx = await browser.newContext({ viewport: { width: o.w || 393, height: o.h || 852 }, deviceScaleFactor: o.dpr || 1, hasTouch: true, isMobile: (o.w || 393) < 700, colorScheme: 'dark', locale: 'ru-RU', timezoneId: o.tz || 'Asia/Makassar', reducedMotion: o.reduced ? 'reduce' : 'no-preference', userAgent: o.ua, acceptDownloads: true, serviceWorkers: o.sw ? 'allow' : 'block' });
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(String(e)));
     page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push(m.text()); });
@@ -627,6 +627,150 @@ if (!PART && !process.argv.includes('quick')) {
     await A.ctx.close(); await B.ctx.close();
   }
 
+  // ================= исправления версии 16 =================
+  if (part('fix', 'Исправления версии 16')) {
+    // один приём отметили на двух телефонах без связи
+    const A = await open({ doc: demo(), clock: true }), B = await open({ clock: true });
+    await A.page.evaluate(() => Sync.create()); await A.page.waitForTimeout(300);
+    const code = await A.page.evaluate(() => famCode());
+    await B.page.evaluate(async (c) => { await Sync.join(c, true); go('today'); }, code);
+    const swap = async () => { for (let i = 0; i < 2; i++) for (const x of [A, B]) { await x.page.evaluate(() => Sync.run()); await x.page.waitForTimeout(250); } await A.page.waitForTimeout(1900); for (const x of [A, B, A]) { await x.page.evaluate(() => Sync.run()); await x.page.waitForTimeout(250); } };
+    const SL = '2026-12-19T21:00';
+    const both = async (f, a) => [await A.page.evaluate(f, a), await B.page.evaluate(f, a)];
+    const live = (s) => Core.alive(DOC.recs).filter((r) => r.slot === s).length;
+    const lit = (s) => { VIEW.hist = 'all'; TAB = 'today'; VIEW.tday = ''; render(); return document.querySelector('.go[data-slot="' + s + '"]').classList.contains('on'); };
+    const hist = (d) => { TAB = 'hist'; render(); return [...document.querySelectorAll('.hday')].filter((x) => +x.querySelector('.hday-d b').textContent === d).flatMap((x) => [...x.querySelectorAll('.row')]).map((x) => x.innerText).filter((x) => /приём/.test(x)).join(); };
+    const setTime = (x, t) => x.page.clock.setSystemTime(new Date('2026-12-19T' + t + ':00+08:00'));
+    const mark = async (ta, tb) => { apiDown = true; await setTime(A, ta); await setTime(B, tb); await both((s) => toggleDose('cat04', s), SL); apiDown = false; await swap(); };
+    await mark('21:02', '21:02');
+    ok((await both(live, SL)).join() === '2,2', 'обе записи остались в журнале');
+    ok((await both(hist, 19)).every((t) => /2 приёма: 09:00, 21:00$/.test(t.trim())), 'приём, отмеченный на обоих телефонах, в «Истории» один раз');
+    await A.page.evaluate((s) => toggleDose('cat04', s), SL);
+    ok(await A.page.evaluate(lit, SL) === false, 'отметка снимается одним касанием');
+    await swap();
+    ok((await both(lit, SL)).join() === 'false,false' && (await both(live, SL)).join() === '0,0', 'снятая отметка снята на обоих телефонах и не вернулась после обмена');
+    await mark('21:04', '21:30');
+    ok((await both(hist, 19)).every((t) => /3 приёма: 09:00, 21:00, 21:00$/.test(t.trim())), 'отметили в разное время — видны обе');
+    await B.page.evaluate((s) => toggleDose('cat04', s), SL); await swap();
+    ok((await both(live, SL)).join() === '0,0', 'и обе снимаются одним касанием');
+    // первый отметил и снял без связи, второй отметил раньше, чем первый снял
+    apiDown = true;
+    await setTime(A, '21:40'); await setTime(B, '21:41'); await both((s) => toggleDose('cat04', s), SL);
+    await setTime(A, '21:45'); await A.page.evaluate((s) => toggleDose('cat04', s), SL);
+    apiDown = false; await swap();
+    ok((await both(lit, SL)).join() === 'false,false', 'сняли после чужой отметки — она не возвращается');
+    await setTime(B, '21:50'); await B.page.evaluate((s) => toggleDose('cat04', s), SL); await swap();
+    ok((await both(lit, SL)).join() === 'true,true', 'отметили заново — отметка держится на обоих');
+    ok(await A.page.evaluate(() => Core.canon(DOC)) === await B.page.evaluate(() => Core.canon(DOC)), 'журналы совпадают');
+
+    // правка со второго телефона посреди свайпа
+    await A.page.evaluate(() => { TAB = 'today'; VIEW.tday = ''; render(); window.scrollTo(0, 0); });
+    const y = await A.page.evaluate(() => { const r = document.querySelector('#tswipe .hero').getBoundingClientRect(); return Math.round(r.top + r.height / 2); });
+    const c = await A.ctx.newCDPSession(A.page), touch = (type, x) => c.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await B.page.evaluate(() => { markDone('cat05'); return Sync.run(); }); await B.page.waitForTimeout(300);
+    await touch('touchStart', 320); for (let i = 1; i <= 5; i++) await touch('touchMove', 320 - i * 15);
+    await A.page.evaluate(() => Sync.run()); await A.page.waitForTimeout(200);
+    const mid = await A.page.evaluate(moved, '#tswipe');
+    for (let i = 6; i <= 14; i++) await touch('touchMove', 320 - i * 15);
+    await touch('touchEnd'); await A.page.waitForTimeout(1500);
+    ok(mid && await A.page.evaluate(() => shownDay() === '2026-12-20'), 'пришла правка посреди свайпа — день всё равно листается');
+    await A.page.evaluate(() => showDay(todayStr())); await A.page.waitForTimeout(900);
+    ok(await has(A.page, 'section:has-text("Сделано сегодня")', 'Мытьё'), 'и сама правка видна');
+    await A.ctx.close(); await B.ctx.close();
+
+    // «в прошлый раз» после перелёта: запись сделана на Бали 19 декабря вечером
+    const fly = demo(); fly.recs.rec0099 = { id: 'rec0099', cat: 'cat05', date: '2026-12-19', time: '10:00', what: '', dose: '', note: '', u: 5 };
+    for (const [tz, want, what] of [['Asia/Makassar', 'В прошлый раз — 19 декабря', 'на Бали'], ['America/Los_Angeles', 'В прошлый раз — 19 декабря', 'на западе ещё 18-е'], ['Pacific/Kiritimati', 'В прошлый раз — 19 декабря', 'на востоке тот же день'], ['Pacific/Kiritimati', 'В прошлый раз — 19 декабря, 1 день назад', 'на востоке уже 20-е', 6]]) {
+      const F = await open({ doc: fly, clock: true, tz });
+      if (tz.startsWith('Pacific')) { await F.page.clock.setSystemTime(new Date(Date.parse(want.includes('назад') ? '2026-12-20T09:00:00+14:00' : '2026-12-19T23:00:00+14:00'))); }
+      await F.page.evaluate(() => sheetCat('cat05'));
+      const got = await text(F.page, '.sheet-wrap.on .when');
+      ok(got === want, 'после перелёта «в прошлый раз» (' + what + '): ' + got);
+      await F.ctx.close();
+    }
+
+    // поворот экрана в календаре
+    for (const [n, w, h] of [['iPhone', 393, 852], ['iPad', 834, 1194]]) for (const mode of ['m', 'y']) {
+      const R = await open({ doc: demo(), clock: true, w, h }), p = R.page;
+      await tab(p, 'cal'); if (mode === 'y') await tap(p, '[data-a="cal-mode"][data-id="y"]', 500);
+      const want = mode === 'y' ? '2026-01' : '2026-05';
+      await p.evaluate((m) => calScrollTo(m), want); await p.waitForTimeout(300);
+      const top = () => p.evaluate(() => calSecs().find((s) => s.getBoundingClientRect().bottom > calHeadH() + 20).dataset.m);
+      const seen = [await top()];
+      for (const [a, b] of [[h, w], [w, h], [h, w], [w, h]]) { await p.setViewportSize({ width: a, height: b }); await p.waitForTimeout(350); seen.push(await top()); }
+      ok(seen.every((x) => x === want), n + ', вид «' + (mode === 'y' ? 'Год' : 'Месяц') + '»: поворот туда и обратно — то же место (' + seen.join(', ') + ')');
+      await R.ctx.close();
+    }
+
+    // календарь: лист целиком, а дни — только рядом с экраном; место под остальные — точно той же высоты
+    for (const [n, w, h] of SIZES.concat([['iphone15-land', 852, 393]])) for (const mode of ['m', 'y']) {
+      const K = await open({ doc: demo(), clock: true, w, h }), p = K.page;
+      await tab(p, 'cal'); if (mode === 'y') await tap(p, '[data-a="cal-mode"][data-id="y"]', 300);
+      const r = await p.evaluate(async (mode) => {
+        const secs = calSecs(), frame = () => new Promise((z) => requestAnimationFrame(() => requestAnimationFrame(z)));
+        const waits = secs.filter((s) => s.dataset.wait).length, hs = secs.map((s) => s.offsetHeight), H0 = document.documentElement.scrollHeight;
+        // листаем вверх и вниз рывками по две трети экрана: на экране нет пустых месяцев, а сам лист не сдвигается
+        let blank = 0, jump = 0;
+        for (const dir of [-1, 1]) for (let i = 0; i < 14; i++) {
+          const mark = calSecs().find((s) => s.getBoundingClientRect().bottom > innerHeight / 2), t0 = mark.getBoundingClientRect().top, y0 = scrollY, step = Math.max(-y0, dir * innerHeight * 0.66), from = CAL.from;
+          scrollBy(0, step); await frame();
+          if (calSecs().some((s) => { const b = s.getBoundingClientRect(); return s.dataset.wait && b.bottom > 0 && b.top < innerHeight; })) blank++;
+          if (from === CAL.from && Math.abs(mark.getBoundingClientRect().top - (t0 - (scrollY - y0))) > 1) jump++;
+        }
+        if (typeof calFill === 'function') calSecs().forEach(calFill);
+        return { waits, n: secs.length, same: secs.every((s, i) => s.offsetHeight === hs[i]), blank, jump, cells: mode === 'y' ? document.querySelectorAll('.md').length : document.querySelectorAll('[data-a="cal-day"]').length, days: calSecs().reduce((k, s) => k + (mode === 'y' ? Core.diff((+s.dataset.m.slice(0, 4) + 1) + '-01-01', s.dataset.m + '-01') : Core.diff(Core.addMonths(s.dataset.m + '-01', 1), s.dataset.m + '-01')), 0) };
+      }, mode);
+      ok((mode === 'y' ? r.waits >= 0 : r.waits > r.n / 2) && r.same && !r.blank && !r.jump && r.cells === r.days, n + ', календарь «' + (mode === 'y' ? 'Год' : 'Месяц') + '»: открывается без лишней работы, при прокрутке нет пустых месяцев и сдвигов ' + JSON.stringify(r));
+      await K.ctx.close();
+    }
+
+    // лента фильтров «Истории»
+    const H = await open({ doc: demo(), clock: true });
+    await tab(H.page, 'hist');
+    await H.page.locator('.hscroll .chip').last().click(); await H.page.waitForTimeout(200);
+    ok(await H.page.evaluate(() => { const r = document.querySelector('.hscroll .on').getBoundingClientRect(); return document.querySelector('.hscroll').scrollLeft > 50 && r.left >= 0 && r.right <= innerWidth + 1; }), '«История»: выбранный фильтр остаётся на виду, лента не прыгает');
+    await H.ctx.close();
+  }
+
+  // ================= большой журнал: обмен частями (версия 16) =================
+  if (part('big', 'Большой журнал')) {
+    const N = 5000, big = demo();
+    for (let i = 0; i < N; i++) { const id = 'big' + String(i).padStart(6, '0'), d = new Date(Date.UTC(2026, 11, 19) - Math.floor(i / 4) * 864e5).toISOString().slice(0, 10); big.recs[id] = { id, cat: 'cat05', date: d, time: '12:00', what: 'Шампунь для чувствительной кожи', dose: '1 колпачок', note: '', u: 1000 + Math.floor(i / 3) }; } // время правки у соседних — одно
+    const total = Object.keys(big.recs).length;
+    const same = async (a, b) => await a.evaluate(() => Core.canon(DOC)) === await b.evaluate(() => Core.canon(DOC));
+    const idle = (p, ms) => p.waitForFunction(() => Sync.ok === true && store.get('dirty') === false && Sync.state === 'idle', null, { timeout: ms || 40000 }).then(() => true, () => false);
+    const A = await open({ doc: big });
+    apiLog.length = 0;
+    await A.page.evaluate(() => Sync.create());
+    await A.page.waitForTimeout(2200);
+    apiDown = true; await A.page.waitForTimeout(3300); // связь пропала посередине
+    const half = await A.page.evaluate(() => ({ dirty: store.get('dirty'), ok: Sync.ok, code: famCode() }));
+    const onServer = async () => (await A.page.evaluate(([c]) => api('/v1/sync', { v: 2, since: 0 }, c), [half.code])).data.ch;
+    apiDown = false;
+    const n1 = Object.keys((await onServer()).recs).length;
+    ok(half.dirty === true && half.ok === false && n1 > 0 && n1 < total, 'связь пропала посередине — часть на сервере (' + n1 + ' из ' + total + '), остальное ждёт');
+    await A.page.reload(); // и приложение закрыли
+    ok(await idle(A.page), 'связь вернулась — остаток дошёл сам');
+    const sent = apiLog.map((t) => JSON.parse(t)).filter((b) => b.ch).reduce((n, b) => n + Object.keys(b.ch.recs || {}).length, 0);
+    const srv = await onServer(), first = Object.keys((JSON.parse(apiLog.find((t) => JSON.parse(t).ch)).ch || {}).recs || {}).length;
+    ok(Object.keys(srv.recs).length === total && Object.keys(srv.cats).length === 8 && srv.pet.name === 'Барсик', 'на сервере весь журнал, без пропусков и повторов');
+    ok(sent <= total + 700, 'досылается только остаток (ушло записей ' + sent + ')');
+    ok(apiLog.every((t) => Buffer.byteLength(t) < 200000), 'каждая часть небольшая');
+    const B = await open({});
+    ok(await B.page.evaluate((c) => Sync.join(c, true), half.code) === 'ok' && await same(A.page, B.page), 'второй телефон получил весь журнал');
+    apiLog.length = 0;
+    await B.page.evaluate(() => markDone('cat08'));
+    await B.page.waitForTimeout(2400);
+    const b1 = apiLog.map((t) => JSON.parse(t)).filter((b) => b.ch);
+    ok(await idle(B.page, 5000) && b1.length === 1 && Core_size(b1[0].ch) === 1, 'первая отметка после подключения — уходит одна запись, а не весь журнал');
+    // телефон с прежней версией: шлёт изменения одним куском и получает всё новое
+    const old = await A.page.evaluate(([c]) => api('/v1/sync', { v: 2, since: 1, ch: { cats: {}, visits: {}, recs: { oldphone01: { id: 'oldphone01', cat: 'cat08', date: '2026-12-18', time: '08:00', what: '', dose: '', note: '', u: Date.now() } } } }, c), [half.code]);
+    ok(old.ok && first + Object.keys(old.data.ch.recs).length === total + 2, 'телефон с прежней версией получает все части');
+    await A.page.evaluate(() => Sync.run()); await B.page.evaluate(() => Sync.run()); await A.page.waitForTimeout(700);
+    ok(await A.page.evaluate(() => !!DOC.recs.oldphone01) && await same(A.page, B.page), 'и его запись доходит до обоих, журналы совпадают');
+    await A.ctx.close(); await B.ctx.close();
+  }
+
   // ================= напоминания =================
   if (part('push', 'Напоминания')) {
     const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
@@ -830,6 +974,20 @@ if (!PART && !process.argv.includes('quick')) {
 
   // ================= без интернета =================
   if (part('off', 'Без интернета')) {
+    // копию приложения стёрли (версия 16): при открытии с интернетом докачивается сама
+    for (const what of ['page', 'all', 'icon']) {
+      const X = await open({ doc: demo(), sw: true });
+      const kept = () => X.page.evaluate(async () => (await (await caches.open('bkv-v3')).keys()).length);
+      await X.page.waitForFunction(() => navigator.serviceWorker.controller); await X.page.waitForTimeout(500);
+      const full = await kept();
+      await X.page.evaluate(async (w) => { if (w === 'all') await caches.delete('bkv-v3'); else await (await caches.open('bkv-v3')).delete(w === 'page' ? './' : 'icon-192.png'); }, what);
+      await X.page.reload(); await X.page.waitForTimeout(900);
+      const now = await kept();
+      await X.ctx.setOffline(true);
+      await X.page.reload().catch(() => {}); await X.page.waitForTimeout(400);
+      ok(full === 6 && now === 6 && await X.page.locator('#tabs').isVisible().catch(() => false), 'стёрли из копии: ' + what + ' — одно открытие с интернетом, и снова работает без него (файлов ' + now + ')');
+      await X.ctx.close();
+    }
     const { ctx, page } = await open({ doc: demo(), sw: true });
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.waitForTimeout(800);

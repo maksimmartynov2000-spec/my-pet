@@ -2,8 +2,8 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="app-build" content="2026-12-22·e3fdaaa6">
-<meta name="app-version" content="15">
+<meta name="app-build" content="2026-12-24·26d3a61a">
+<meta name="app-version" content="16">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#17110C">
@@ -2207,9 +2207,31 @@ function skipDue(catId) {
   if (next && Core.nextDue(c, today) !== next) c.nx = { date: next, for: today };
   if (Core.canon(c) !== Core.canon(DOC.cats[catId])) putCat(c);
 }
+// Один приём, отмеченный на двух телефонах без связи, — это две записи. Показываем одну, если и время отметки одно; разное — видны обе.
+function oneDose(list) {
+  const seen = new Set();
+  return list.filter((r) => { const k = r.cat + r.slot + '|' + (r.time || ''); return !r.slot || (!seen.has(k) && !!seen.add(k)); });
+}
+const doseRecs = (catId, slot) => Object.values(DOC.recs).filter((r) => r.cat === catId && r.slot === slot);
+// Отметку приёма сняли, а потом с другого телефона пришла вторая, сделанная раньше, — снимаем и её: последнее действие важнее.
+// keys — что пришло при обмене. → сняли ли что-нибудь
+function dropUnmarked(keys) {
+  const seen = new Set();
+  let n = 0;
+  for (const k of keys) {
+    const r = k.startsWith('recs/') && DOC.recs[k.slice(5)];
+    if (!r || !r.slot || seen.has(r.cat + r.slot)) continue;
+    seen.add(r.cat + r.slot);
+    const all = doseRecs(r.cat, r.slot), off = all.reduce((m, x) => (x.d ? Math.max(m, x.u) : m), 0);
+    for (const x of all) if (!x.d && x.u < off) { DOC.recs[x.id] = Object.assign({}, x, { d: 1, u: stamp() }); n++; }
+  }
+  return n > 0;
+}
 function toggleDose(catId, slot) {
-  const taken = (IDX.slots[catId] || {})[slot];
-  if (taken) { delRec(taken.id, null); return false; }
+  if ((IDX.slots[catId] || {})[slot]) { // снимаем все отметки этого приёма — и вторую, если её сделали на другом телефоне
+    mutate(null, () => { for (const r of doseRecs(catId, slot)) if (!r.d) DOC.recs[r.id] = Object.assign({}, r, { d: 1, u: stamp() }); });
+    return false;
+  }
   const cat = DOC.cats[catId];
   putRec({ id: newId(), cat: catId, date: slot.slice(0, 10), time: slot.slice(0, 10) === todayStr() ? nowTime() : slot.slice(11), what: cat.what || '', dose: cat.dose || '', note: '', slot }, null);
   return true;
@@ -2252,6 +2274,31 @@ async function api(path, body, code, method) {
   } finally { clearTimeout(tm); }
 }
 
+// Что ещё не отправлено — по порядку правок. Метка отправленного: pushed (время правки) и pushedKey (ключ записи, на которой
+// остановились, — у нескольких записей время бывает одно). Большой журнал уходит частями: сервер не берёт запрос больше 700 КБ,
+// а повтор после обрыва начинается с метки. Часть, дошедшая дважды, ничего не удваивает: записи объединяются по номеру.
+const CH_BYTES = 120000, CH_RECS = 600;
+const setMark = (u, key) => { store.set('pushed', u); if (key) store.set('pushedKey', key); else store.del('pushedKey'); };
+const afterMark = (x, u, key) => x.u > u || (x.u === u && !!key && x.key > key);
+function unsent() {
+  const u = store.get('pushed', 0), key = store.get('pushedKey', ''), out = [];
+  const add = (k, x) => { const it = { key: k, u: x.u || 0, x }; if (afterMark(it, u, key)) out.push(it); };
+  add('pet', DOC.pet); add('set', DOC.set);
+  for (const k of ['cats', 'recs', 'visits']) for (const [id, x] of Object.entries(DOC[k])) add(k + '/' + id, x);
+  return out.sort((a, b) => a.u - b.u || (a.key < b.key ? -1 : 1));
+}
+// первая часть неотправленного → {ch — что послать, last — последняя запись, если это ещё не всё}
+function nextPart() {
+  const list = unsent(), enc = new TextEncoder();
+  let n = 0, bytes = 0;
+  while (n < list.length && n < CH_RECS) {
+    bytes += enc.encode(JSON.stringify(list[n].x)).length + 30;
+    if (n && bytes > CH_BYTES) break;
+    n++;
+  }
+  return { ch: Core.pick(DOC, list.slice(0, n).map((x) => x.key)), last: n < list.length ? list[n - 1] : null };
+}
+
 const Sync = {
   state: 'idle', // idle | busy
   ok: null,      // true — последний обмен удался, false — нет связи, null — ещё не пробовали
@@ -2274,32 +2321,37 @@ const Sync = {
     const dirty = !!store.get('dirty', false);
     const sentAt = lastU;
     const body = { v: 2, since: store.get('seq', 0) };
-    if (dirty) body.ch = Core.since(DOC, store.get('pushed', 0));
+    const part = dirty ? nextPart() : null;
+    if (part) body.ch = part.ch;
     const res = await api('/v1/sync', body);
     Sync.state = 'idle';
     let changed = false;
     if (res.ok && typeof res.data.seq === 'number') {
       Sync.ok = true; Sync.at = Date.now(); Sync.lost = false;
       const meanwhile = lastU !== sentAt; // пока шёл обмен, здесь что-то изменили
-      let pushAll = false;
+      if (part) { if (part.last) setMark(part.last.u, part.last.key); else setMark(sentAt); }
+      let pushAll = false, undone = false;
       if (res.data.ch) {
-        const part = Core.cleanPart(res.data.ch);
-        // весь журнал сервера: вдруг у нас есть то, чего там нет (подключились к журналу, сервер начал заново)
-        if (res.data.full) pushAll = Core.apply(Core.merge(Core.empty(), part), DOC).length > 0;
-        if (Core.apply(DOC, part).length) { IDX = Core.index(DOC); bumpU(); store.set('doc', DOC); changed = true; }
+        const got = Core.cleanPart(res.data.ch);
+        // весь журнал сервера: вдруг там нет того, что мы считаем отправленным (сервер начал заново), — отправим всё ещё раз
+        if (res.data.full) {
+          const u = store.get('pushed', 0), key = store.get('pushedKey', '');
+          pushAll = Core.apply(Core.merge(Core.empty(), got), DOC).some((k) => { const i = k.indexOf('/'), x = i < 0 ? DOC[k] : DOC[k.slice(0, i)][k.slice(i + 1)]; return !afterMark({ key: k, u: x.u || 0 }, u, key); });
+        }
+        const came = Core.apply(DOC, got);
+        if (came.length) { bumpU(); undone = !res.data.full && dropUnmarked(came); IDX = Core.index(DOC); bumpU(); store.set('doc', DOC); changed = true; }
       }
       store.set('seq', res.data.seq);
-      if (pushAll) store.set('pushed', 0);
-      else if (dirty) store.set('pushed', sentAt);
-      const left = meanwhile || pushAll;
+      if (pushAll) setMark(0);
+      const more = !!(part && part.last), left = meanwhile || pushAll || more || undone;
       store.set('dirty', left);
-      if (left && (meanwhile || ++Sync.loops < 4)) Sync.again = true;
+      if (left && (meanwhile || more || undone || ++Sync.loops < 4)) Sync.again = true;
       if (!left) Sync.loops = 0;
     } else {
       Sync.ok = res.status === 404 ? null : false;
       if (res.status === 404) Sync.lost = true; // такого кода на сервере нет
     }
-    if (changed) Splash.after(() => { refresh(true); setBadge(); }); // идёт заставка — экран под ней перерисуем потом, чтобы она не дёрнулась
+    if (changed) Splash.after(() => afterSwipe(() => { refresh(true); setBadge(); })); // идёт заставка — экран под ней перерисуем потом, чтобы она не дёрнулась
     if (Sync.again) { Sync.again = false; Sync.soon(); }
     return res.ok;
   },
@@ -2308,7 +2360,7 @@ const Sync = {
     if (famCode()) return true;
     const res = await api('/v1/new', { dev: DEV }, '');
     if (!res.ok || !res.data.code) return false;
-    store.set('fam', res.data.code); store.set('seq', 0); store.set('pushed', 0); store.set('dirty', true);
+    store.set('fam', res.data.code); store.set('seq', 0); setMark(0); store.set('dirty', true);
     await Sync.run();
     return true;
   },
@@ -2321,7 +2373,7 @@ const Sync = {
     if (remote.pet.name) { DOC.pet.u = 0; DOC.set.u = 0; } // кличка и пояс — из общего журнала
     DOC = replace ? remote : Core.merge(DOC, remote);
     IDX = Core.index(DOC); bumpU();
-    store.set('doc', DOC); store.set('fam', code); store.set('seq', res.data.seq); store.set('pushed', 0); store.set('started', true);
+    store.set('doc', DOC); store.set('fam', code); store.set('seq', res.data.seq); setMark(replace ? lastU : 0); store.set('started', true); // взяли журнал целиком — слать обратно нечего
     store.set('dirty', !replace);
     Sync.ok = true; Sync.at = Date.now(); Sync.lost = false;
     if (!replace) Sync.soon();
@@ -2429,7 +2481,7 @@ function importDoc(doc) {
   const pet = {}; // кличка на новом телефоне введена позже копии — день рождения и заметку всё равно берём из неё
   for (const f of ['name', 'birth', 'note']) if (!DOC.pet[f] && (was.pet[f] || doc.pet[f])) pet[f] = was.pet[f] || doc.pet[f];
   if (Object.keys(pet).length) DOC.pet = Object.assign({}, DOC.pet, pet, { u: stamp() });
-  store.set('pushed', 0); // записи из копии старые — без этого они не ушли бы на второй телефон
+  setMark(0); // записи из копии старые — без этого они не ушли бы на второй телефон
   commit();
 }
 
@@ -2449,7 +2501,7 @@ const subOf = (x) => [x.what, x.dose].filter(Boolean).map(esc).join(' · ');
 const days = (n) => n + ' ' + Core.plural(n, ['день', 'дня', 'дней']);
 
 function render() {
-  const app = $('#app'), tabs = $('#tabs');
+  const app = $('#app'), tabs = $('#tabs'), strip = $('.hscroll', app), stripX = strip ? strip.scrollLeft : 0;
   if (!started()) {
     tabs.hidden = true;
     app.className = '';
@@ -2460,6 +2512,7 @@ function render() {
   DRAWN = todayStr();
   app.className = '';
   app.innerHTML = SCREENS[TAB]();
+  if (stripX && $('.hscroll', app)) $('.hscroll', app).scrollLeft = stripX; // лента фильтров «Истории» остаётся на месте
   for (const f of AFTER) f();
   tabs.hidden = false;
   tabs.innerHTML = TABS.map((t) => (t
@@ -2581,8 +2634,12 @@ function slide(dir, to) {
   const panes = REDUCED() ? [] : pgBuild(z, { [dir]: to });
   pgFinish(z, panes, dir, to, 0, 0);
 }
+// Палец ведёт ленту или она доезжает: перерисовка сейчас оборвала бы жест.
+let touching = () => false;
+const afterSwipe = (fn) => { if (SLIDING || touching()) setTimeout(() => afterSwipe(fn), 350); else fn(); };
 (() => {
-  let s = null;
+  let s = null, at = 0;
+  touching = () => !!s && Date.now() - at < 3000; // конец касания мог не прийти — ждём не дольше трёх секунд
   document.addEventListener('touchstart', (e) => {
     if (s) pgClear(s.panes); // добавился второй палец — убрать соседей, иначе лента осталась бы сдвинутой
     s = null;
@@ -2590,6 +2647,7 @@ function slide(dir, to) {
     const z = zonesOf(TAB).find((x) => e.target.closest(x.area));
     if (!z) return;
     const t = e.touches[0], cur = z.cur();
+    at = Date.now();
     s = { x: t.clientX, y: t.clientY, dx: 0, mode: 0, z, pts: [[Date.now(), t.clientX]] };
     // соседей ставим сразу при касании: пока палец сдвинется, они уже готовы — лента не дёргается в начале
     s.to = { 1: z.step(cur, 1), '-1': z.step(cur, -1) };
@@ -2597,6 +2655,7 @@ function slide(dir, to) {
   }, { passive: true });
   document.addEventListener('touchmove', (e) => {
     if (!s) return;
+    at = Date.now();
     const t = e.touches[0], dx = t.clientX - s.x, dy = t.clientY - s.y;
     if (!s.mode) {
       if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy) * 1.2) {
@@ -2931,14 +2990,15 @@ function dayLists(d, m, today) {
   // приёмы курса, отмеченные в день, когда больше нечего отмечать, — тоже галочками
   // (и отмеченные по прежнему расписанию, если время приёмов потом поменяли)
   const shown = new Set(m.plan.filter((x) => x.course).flatMap((x) => Core.slotsOn(x.cat, d).map((sl) => x.cat.id + sl)));
-  list += m.done.filter((x) => x.rec.slot && !shown.has(x.cat.id + x.rec.slot)).map((x) => taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.rec), time: x.rec.slot.slice(11), go: 'dose', slot: x.rec.slot, done: true })).join('');
+  const kept = new Set(oneDose(m.done.map((x) => x.rec)));
+  list += m.done.filter((x) => x.rec.slot && kept.has(x.rec) && !shown.has(x.cat.id + x.rec.slot)).map((x) => taskHtml({ a: 'cat', id: x.cat.id, cat: x.cat, sub: subOf(x.rec), time: x.rec.slot.slice(11), go: 'dose', slot: x.rec.slot, done: true })).join('');
   const recs = m.done.filter((x) => !x.rec.slot);
   return { tasks: list, recs: recs.map((x) => recRow(x.rec, x.cat)).join(''), nRecs: recs.filter((x) => !x.rec.skip).length };
 }
 function otherDay(d, today) {
   const m = Core.marks(DOC, IDX, d, d, today)[d] || { done: [], plan: [], visits: [] };
   const L = dayLists(d, m, today), n = Core.diff(d, today), past = n < 0;
-  const plan = m.plan.reduce((k, x) => k + (x.course ? x.left : 1), 0), doses = m.done.filter((x) => x.rec.slot).length, done = L.nRecs + doses;
+  const plan = m.plan.reduce((k, x) => k + (x.course ? x.left : 1), 0), doses = oneDose(m.done.map((x) => x.rec)).filter((r) => r.slot).length, done = L.nRecs + doses;
   let ring, title, sub;
   if (past) {
     ring = ringHtml(done ? (plan ? done / (done + plan) : 1) : 0, done ? '<b>' + done + '</b>' : icon('paw'));
@@ -3002,7 +3062,7 @@ function dayBody(d) {
   const dosesLeft = a.doses.filter((x) => !x.rec).length;
   const left = a.due.length + dosesLeft;
   const nowSlots = new Set(a.doses.map((x) => x.cat.id + x.slot));
-  const doneRecs = a.done.filter((r) => !r.slot || !nowSlots.has(r.cat + r.slot)); // приёмы по прежнему расписанию — тоже в «Сделано»
+  const doneRecs = oneDose(a.done).filter((r) => !r.slot || !nowSlots.has(r.cat + r.slot)); // приёмы по прежнему расписанию — тоже в «Сделано»
   const doneN = doneRecs.filter((r) => !r.skip).length + (a.doses.length - dosesLeft);
   const total = left + doneN;
   let title, sub, ring;
@@ -3074,7 +3134,7 @@ ACT.dose = (el) => {
 // касание месяца в виде «Год» — этот месяц в виде «Месяц». Лист дописывается сам: вниз — на год, вверх — на год.
 const monthStart = (ym) => ym + '-01';
 const monthShift = (ym, n) => Core.addMonths(monthStart(ym), n).slice(0, 7);
-const CAL = { from: '', to: '', jump: true, tops: [], raf: 0, away: null }; // from/to — первый и последний месяц листа
+const CAL = { from: '', to: '', jump: true, tops: [], raf: 0, away: null, w: 0, at: null, idle: 0, moved: 0 }; // from/to — первый и последний месяц листа
 const CAL_BACK = 12, CAL_AHEAD = 18, CAL_MORE = 12;
 const calMin = () => monthShift(todayStr().slice(0, 7), -120); // не дальше 10 лет назад
 const calMode = () => (store.get('calmode', 'm') === 'y' ? 'y' : 'm');
@@ -3110,61 +3170,103 @@ function calPlan(d, m, today) {
   return { cls: ' plan' + (plan.every((x) => !x.real) ? ' soft' : ''), style: ' style="--c:' + (late ? COLOR.coral : markColor(plan[0].cat)) + '"' };
 }
 const lastOf = (ym) => Core.addDays(Core.addMonths(monthStart(ym), 1), -1);
+// Лист — целиком сразу, но дни рисуются только у месяцев рядом с экраном, у остальных — пустые строки точно той же высоты
+// (версия 16: с большой историей календарь открывался секунду). Прокрутили — calNear дорисовывает заранее, ничего не сдвигая.
+const CAL_ROW = '<span class="cd blank" style="grid-column:1/-1"><span class="n"></span><span class="dots"></span></span>';
+const CAL_ROW_Y = '<i style="grid-column:1/-1"></i>';
 // месяцы с fromM по toM включительно, крупно
 function calMonths(fromM, toM) {
-  const today = todayStr(), open = shownDay(), now = today.slice(0, 7);
-  const marks = Core.marks(DOC, IDX, monthStart(fromM), lastOf(toM), today);
+  const now = todayStr().slice(0, 7);
   let h = '';
   for (let ym = fromM; ym <= toM; ym = monthShift(ym, 1)) {
     const first = monthStart(ym), lead = Core.weekday(first), len = Core.diff(Core.addMonths(first, 1), first);
-    h += '<section class="cal-m" data-m="' + ym + '"><h2 class="cal-mh' + (ym === now ? ' cur' : '') + '">' + Core.MONTHS[+ym.slice(5) - 1]
-      + (ym.slice(0, 4) !== now.slice(0, 4) ? ' <small>' + ym.slice(0, 4) + '</small>' : '') + '</h2><div class="cal-g">';
-    for (let i = 0; i < lead; i++) h += '<span class="cd blank"></span>';
-    for (let i = 0; i < len; i++) {
-      const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today);
-      const cls = 'cd' + (d === today ? ' now' : '') + (d === open && d !== today ? ' sel' : '') + p.cls;
-      h += '<button type="button" class="' + cls + '" data-a="cal-day" data-d="' + d + '"' + p.style + ' aria-label="' + Core.dayMonth(d) + '"><span class="n">' + (i + 1) + '</span>' + dotsHtml(m) + '</button>';
-    }
-    h += '</div></section>';
+    h += '<section class="cal-m" data-wait="1" data-m="' + ym + '"><h2 class="cal-mh' + (ym === now ? ' cur' : '') + '">' + Core.MONTHS[+ym.slice(5) - 1]
+      + (ym.slice(0, 4) !== now.slice(0, 4) ? ' <small>' + ym.slice(0, 4) + '</small>' : '') + '</h2><div class="cal-g">' + CAL_ROW.repeat(Math.ceil((lead + len) / 7)) + '</div></section>';
+  }
+  return h;
+}
+// дни одного месяца
+function monthDays(ym) {
+  const today = todayStr(), open = shownDay(), first = monthStart(ym), lead = Core.weekday(first), last = lastOf(ym), len = Core.diff(last, first) + 1;
+  const marks = Core.marks(DOC, IDX, first, last, today);
+  let h = '';
+  for (let i = 0; i < lead; i++) h += '<span class="cd blank"></span>';
+  for (let i = 0; i < len; i++) {
+    const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today);
+    const cls = 'cd' + (d === today ? ' now' : '') + (d === open && d !== today ? ' sel' : '') + p.cls;
+    h += '<button type="button" class="' + cls + '" data-a="cal-day" data-d="' + d + '"' + p.style + ' aria-label="' + Core.dayMonth(d) + '"><span class="n">' + (i + 1) + '</span>' + dotsHtml(m) + '</button>';
   }
   return h;
 }
 // годы целиком: по 12 маленьких месяцев
 function calYears(fromM, toM) {
-  const today = todayStr(), now = today.slice(0, 7);
-  const marks = Core.marks(DOC, IDX, monthStart(fromM), lastOf(toM), today);
+  const now = todayStr().slice(0, 7);
   let h = '';
   for (let y = +fromM.slice(0, 4); y <= +toM.slice(0, 4); y++) {
-    h += '<section class="cal-y" data-m="' + y + '-01"><h2 class="cal-yh' + (y === +now.slice(0, 4) ? ' cur' : '') + '">' + y + '</h2><div class="cal-yg">';
+    h += '<section class="cal-y" data-wait="1" data-m="' + y + '-01"><h2 class="cal-yh' + (y === +now.slice(0, 4) ? ' cur' : '') + '">' + y + '</h2><div class="cal-yg">';
     for (let mo = 1; mo <= 12; mo++) {
-      const ym = y + '-' + String(mo).padStart(2, '0'), first = monthStart(ym), lead = Core.weekday(first), len = Core.diff(Core.addMonths(first, 1), first);
-      h += '<button type="button" class="ym' + (ym === now ? ' cur' : '') + '" data-a="cal-month" data-m="' + ym + '" aria-label="' + Core.MONTHS[mo - 1] + ' ' + y + '"><b>' + Core.MONTHS[mo - 1] + '</b><span class="mg">';
-      for (let i = 0; i < lead; i++) h += '<i></i>';
-      for (let i = 0; i < len; i++) {
-        const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today), dn = m && m.done.find((x) => !x.rec.skip);
-        h += '<i class="' + ('md' + (d === today ? ' now' : '') + p.cls + (dn ? ' done' : '')) + '"' + (p.style || (dn ? ' style="--c:' + markColor(dn.cat) + '"' : '')) + '>' + (i + 1) + '</i>';
-      }
-      for (let i = lead + len; i < 42; i++) h += '<i></i>'; // всегда 6 недель: месяцы одной высоты
-      h += '</span></button>';
+      const ym = y + '-' + String(mo).padStart(2, '0');
+      h += '<button type="button" class="ym' + (ym === now ? ' cur' : '') + '" data-a="cal-month" data-m="' + ym + '" aria-label="' + Core.MONTHS[mo - 1] + ' ' + y + '"><b>' + Core.MONTHS[mo - 1] + '</b><span class="mg">' + CAL_ROW_Y.repeat(6) + '</span></button>'; // всегда 6 недель: месяцы одной высоты
     }
     h += '</div></section>';
   }
   return h;
+}
+// числа 12 маленьких месяцев года y → [разметка каждого]
+function yearDays(y) {
+  const today = todayStr(), marks = Core.marks(DOC, IDX, y + '-01-01', y + '-12-31', today), out = [];
+  for (let mo = 1; mo <= 12; mo++) {
+    const first = y + '-' + String(mo).padStart(2, '0') + '-01', lead = Core.weekday(first), len = Core.diff(Core.addMonths(first, 1), first);
+    let h = '';
+    for (let i = 0; i < lead; i++) h += '<i></i>';
+    for (let i = 0; i < len; i++) {
+      const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today), dn = m && m.done.find((x) => !x.rec.skip);
+      h += '<i class="' + ('md' + (d === today ? ' now' : '') + p.cls + (dn ? ' done' : '')) + '"' + (p.style || (dn ? ' style="--c:' + markColor(dn.cat) + '"' : '')) + '>' + (i + 1) + '</i>';
+    }
+    for (let i = lead + len; i < 42; i++) h += '<i></i>';
+    out.push(h);
+  }
+  return out;
+}
+// нарисовать дни в куске листа (месяц или год), если их там ещё нет
+function calFill(sec) {
+  if (!sec.dataset.wait) return;
+  delete sec.dataset.wait;
+  if (sec.matches('.cal-m')) $('.cal-g', sec).innerHTML = monthDays(sec.dataset.m);
+  else { const all = yearDays(sec.dataset.m.slice(0, 4)); $$('.mg', sec).forEach((el, i) => { el.innerHTML = all[i]; }); }
+}
+// дни — у всего, что на экране и на экран выше и ниже; остальное, что недалеко, — потом, по куску, пока лист не трогают
+function calNear() {
+  const y = window.scrollY, H = window.innerHeight, far = calMode() === 'y' ? H : H * 1.2;
+  for (const t of CAL.tops) if (t[0] + t[2] > y - far && t[0] < y + H + far) calFill(t[3]);
+  CAL.moved = Date.now();
+  if (!CAL.idle) CAL.idle = setTimeout(calIdle, 400);
+}
+function calIdle() {
+  CAL.idle = 0;
+  if (TAB !== 'cal') return;
+  if (Date.now() - CAL.moved < 350) { CAL.idle = setTimeout(calIdle, 200); return; }
+  const y = window.scrollY, H = window.innerHeight, gap = (t) => (t[0] > y ? t[0] - y - H : y - t[0] - t[2]);
+  const next = CAL.tops.filter((t) => t[3].dataset.wait && gap(t) < H * 6).sort((a, b) => gap(a) - gap(b))[0];
+  if (next) { calFill(next[3]); CAL.idle = setTimeout(calIdle, 60); }
 }
 
 // где на странице начинается кусок (с поправкой на закреплённую шапку)
 const calHeadH = () => { const hd = $('.cal-head'); return hd ? hd.offsetHeight : 0; };
 const calTopOf = (sec) => sec.getBoundingClientRect().top + window.scrollY - calHeadH() + 2;
 const calSecs = () => [...document.querySelectorAll('.cal-m, .cal-y')];
-function calMeasure() { CAL.tops = calSecs().map((s) => [calTopOf(s), s.dataset.m, s.offsetHeight]); }
+function calMeasure() { CAL.w = window.innerWidth; CAL.tops = calSecs().map((s) => [calTopOf(s), s.dataset.m, s.offsetHeight, s]); }
 // какой месяц сейчас сверху; виден ли сегодняшний — если нет, появляется «К сегодняшнему дню»
 function calTrack() {
   CAL.raf = 0;
   if (TAB !== 'cal' || !CAL.tops.length) return;
+  if (CAL.w !== window.innerWidth) calKeep(); // экран повернули
   const y = window.scrollY + 1, H = window.innerHeight, yr = calMode() === 'y';
   let m = CAL.tops[0][1];
   for (const [t, ym] of CAL.tops) { if (t <= y) m = ym; else break; }
   VIEW.month = yr ? (VIEW.month.slice(0, 4) === m.slice(0, 4) ? VIEW.month : m) : m;
+  const sec = CAL.tops.find((x) => x[1] === m);
+  CAL.at = [m, Math.max(0, Math.min(1, (window.scrollY - sec[0]) / sec[2]))];
   const now = todayStr().slice(0, 7), key = yr ? now.slice(0, 4) + '-01' : now;
   const cur = CAL.tops.find((x) => x[1] === key);
   let away = 0; // 0 — сегодня видно, 1 — сегодня выше, −1 — ниже
@@ -3175,6 +3277,13 @@ function calTrack() {
     if (b) { b.classList.toggle('on', !!away); b.classList.toggle('up', away === 1); b.tabIndex = away ? 0 : -1; b.setAttribute('aria-hidden', away ? 'false' : 'true'); }
   }
   calGrow();
+  calNear();
+}
+// Экран повернули — месяцы стали другой высоты: возвращаемся к тому же месяцу и тому же месту в нём.
+function calKeep() {
+  calMeasure();
+  const t = CAL.at && CAL.tops.find((x) => x[1] === CAL.at[0]);
+  if (t) window.scrollTo(0, Math.max(0, t[0] + t[2] * CAL.at[1]));
 }
 // дописать лист, когда до края осталось меньше полутора экранов
 function calGrow() {
@@ -3216,7 +3325,7 @@ AFTER.push(() => {
   calTrack();
 });
 window.addEventListener('scroll', () => { if (TAB === 'cal' && !CAL.raf) CAL.raf = requestAnimationFrame(calTrack); }, { passive: true });
-window.addEventListener('resize', () => { if (TAB === 'cal') { calMeasure(); calTrack(); } });
+window.addEventListener('resize', () => { if (TAB === 'cal') { if (CAL.w === window.innerWidth) calMeasure(); calTrack(); } });
 
 ACT['cal-day'] = (el) => {
   const d = el.dataset.d;
@@ -3277,8 +3386,8 @@ SCREENS.hist = () => {
       + ([v.clinic, v.reason].filter(Boolean).length ? '<span>' + [v.clinic, v.reason].filter(Boolean).map(esc).join(' · ') + '</span>' : '') + (v.notes ? '<span class="note-t">' + esc(v.notes) + '</span>' : '') + '</span>' + (v.time ? '<span class="row-r"><b>' + v.time + '</b></span>' : '') + '</button>').join('');
     x.recs.sort((a, b) => ((a.time || '99') < (b.time || '99') ? -1 : 1));
     rows += x.recs.map((r) => recRow(r, DOC.cats[r.cat])).join('');
-    for (const [cid, list] of Object.entries(x.doses)) {
-      const c = DOC.cats[cid];
+    for (const [cid, all] of Object.entries(x.doses)) {
+      const c = DOC.cats[cid], list = oneDose(all);
       list.sort((a, b) => (a.slot < b.slot ? -1 : 1));
       rows += '<button type="button" class="row" data-a="cat" data-id="' + cid + '">' + badgeHtml(c, 'sm') + '<span class="row-t"><b>' + esc(c.name) + '</b><span>' + list.length + ' ' + Core.plural(list.length, ['приём', 'приёма', 'приёмов']) + ': ' + list.map((r) => r.slot.slice(11)).join(', ') + '</span></span></button>';
     }
@@ -3435,7 +3544,7 @@ ACT['code-send'] = () => { navigator.share({ text: 'Код для Buskoved: ' + 
 ACT['fam-leave'] = async () => {
   if (!(await ask({ title: 'Отключить этот телефон?', text: 'Записи останутся на телефоне, но перестанут обмениваться с другим. Напоминания здесь выключатся. Подключиться снова можно по тому же коду.', ok: 'Отключить', danger: true }))) return;
   if (Push.on()) await Push.disable();
-  store.del('fam'); store.del('seq'); store.del('pushed'); store.set('dirty', false);
+  store.del('fam'); store.del('seq'); store.del('pushed'); store.del('pushedKey'); store.set('dirty', false);
   Sync.ok = null;
   refresh();
   toast('Телефон отключён от общего журнала');
@@ -3521,7 +3630,7 @@ function catBody(id) {
       tiles = tile('rec-new', 'plus', 'Запись') + tile('cat-edit', 'edit', 'Изменить');
     }
   } else {
-    when = did ? '<div class="when">В прошлый раз — ' + Core.dateText(did, today) + (did === today ? '' : ', ' + days(Core.diff(today, did)) + ' назад') + '</div>' : '';
+    when = did ? '<div class="when">В прошлый раз — ' + Core.dateText(did, today) + (did >= today ? '' : ', ' + days(Core.diff(today, did)) + ' назад') + '</div>' : '';
     main = '<button type="button" class="btn pri wide" data-a="done-close" data-id="' + id + '">' + icon('check', 'bold') + 'Отметить сегодня</button>';
     tiles = tile('rec-new', 'calendar', 'Другой день') + tile('cat-edit', 'edit', 'Изменить');
   }
@@ -3951,7 +4060,7 @@ Splash.ready();
 
 // ---------- обмен с сервером и смена дня ----------
 function wake() {
-  if (started() && todayStr() !== DRAWN) { if (!SHEETS.length && !SLIDING) render(); setBadge(); } // открыто окно — перерисует closeSheet
+  if (started() && todayStr() !== DRAWN) { if (!SHEETS.length) afterSwipe(render); setBadge(); } // открыто окно — перерисует closeSheet
   Sync.run();
 }
 setTimeout(() => { Sync.run(); Push.refresh(); }, 400);
