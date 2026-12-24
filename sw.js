@@ -17,6 +17,16 @@ async function loadPage(want) {
   await c.put(PAGE, new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'x-build': m[1] } }));
   return m[1];
 }
+// Копию на телефоне стёрли (целиком или частично) — при открытии с интернетом недостающее докачивается само, открытие не ждёт.
+let repairing = null;
+async function repair() {
+  const c = await caches.open(CACHE);
+  const lost = [];
+  for (const f of FILES) if (!(await c.match(f))) lost.push(f);
+  const jobs = lost.map((f) => c.add(new Request(f, { cache: 'reload' })));
+  if (!(await c.match(PAGE))) jobs.push(loadPage());
+  await Promise.allSettled(jobs); // нет связи — попробуем при следующем открытии
+}
 const saved = () => caches.open(CACHE).then((c) => c.match(PAGE));
 
 self.addEventListener('install', (e) => {
@@ -43,13 +53,15 @@ self.addEventListener('fetch', (e) => {
   if (url.searchParams.has('upd')) return;
   if (req.mode === 'navigate') {
     const want = url.searchParams.get('v');
-    e.respondWith(saved().then((c) => {
+    const answer = saved().then((c) => {
       if (c && (!want || c.headers.get('x-build') === want)) {
         if (!want) e.waitUntil(loadPage().catch(() => {}));
         return c;
       }
       return fetch(req).catch((err) => { if (c) return c; throw err; });
-    }));
+    });
+    e.respondWith(answer);
+    e.waitUntil(answer.catch(() => {}).then(() => (repairing = repairing || repair().catch(() => {}).then(() => { repairing = null; }))));
     return;
   }
   const name = url.pathname.split('/').pop();

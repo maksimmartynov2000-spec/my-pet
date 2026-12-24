@@ -17,7 +17,7 @@ const { pathToFileURL } = require('url');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT = path.join(ROOT, '.work', 'check');
-// Полная проверка идёт четырьмя частями одновременно (part=view | flow,small | two,push,upd,off | splash) — так вдвое быстрее.
+// Полная проверка идёт пятью частями одновременно (part=view | flow,small | two,push,upd,off | big | splash) — так вдвое быстрее.
 const PART = (process.argv.find((a) => a.startsWith('part=')) || '').slice(5);
 const part = (key, title) => { if (PART && !PART.split(',').includes(key)) return false; console.log(title + ':'); return true; };
 const SITE = path.join(ROOT, '.work', 'site' + (PART ? '-' + PART.split(',')[0] : ''));
@@ -66,7 +66,7 @@ function demo() {
 
 if (!PART && !process.argv.includes('quick')) {
   const { spawn } = require('child_process');
-  Promise.all(['view', 'flow,small', 'two,push,upd,off', 'splash'].map((x) => new Promise((done) => {
+  Promise.all(['view', 'flow,small', 'two,push,upd,off', 'big', 'splash'].map((x) => new Promise((done) => {
     let out = '';
     const c = spawn(process.execPath, [__filename, 'part=' + x], { env: process.env });
     c.stdout.on('data', (d) => { out += d; }); c.stderr.on('data', (d) => { out += d; });
@@ -627,6 +627,45 @@ if (!PART && !process.argv.includes('quick')) {
     await A.ctx.close(); await B.ctx.close();
   }
 
+  // ================= большой журнал: обмен частями (версия 16) =================
+  if (part('big', 'Большой журнал')) {
+    const N = 5000, big = demo();
+    for (let i = 0; i < N; i++) { const id = 'big' + String(i).padStart(6, '0'), d = new Date(Date.UTC(2026, 11, 19) - Math.floor(i / 4) * 864e5).toISOString().slice(0, 10); big.recs[id] = { id, cat: 'cat05', date: d, time: '12:00', what: 'Шампунь для чувствительной кожи', dose: '1 колпачок', note: '', u: 1000 + Math.floor(i / 3) }; } // время правки у соседних — одно
+    const total = Object.keys(big.recs).length;
+    const same = async (a, b) => await a.evaluate(() => Core.canon(DOC)) === await b.evaluate(() => Core.canon(DOC));
+    const idle = (p, ms) => p.waitForFunction(() => Sync.ok === true && store.get('dirty') === false && Sync.state === 'idle', null, { timeout: ms || 40000 }).then(() => true, () => false);
+    const A = await open({ doc: big });
+    apiLog.length = 0;
+    await A.page.evaluate(() => Sync.create());
+    await A.page.waitForTimeout(2200);
+    apiDown = true; await A.page.waitForTimeout(3300); // связь пропала посередине
+    const half = await A.page.evaluate(() => ({ dirty: store.get('dirty'), ok: Sync.ok, code: famCode() }));
+    const onServer = async () => (await A.page.evaluate(([c]) => api('/v1/sync', { v: 2, since: 0 }, c), [half.code])).data.ch;
+    apiDown = false;
+    const n1 = Object.keys((await onServer()).recs).length;
+    ok(half.dirty === true && half.ok === false && n1 > 0 && n1 < total, 'связь пропала посередине — часть на сервере (' + n1 + ' из ' + total + '), остальное ждёт');
+    await A.page.reload(); // и приложение закрыли
+    ok(await idle(A.page), 'связь вернулась — остаток дошёл сам');
+    const sent = apiLog.map((t) => JSON.parse(t)).filter((b) => b.ch).reduce((n, b) => n + Object.keys(b.ch.recs || {}).length, 0);
+    const srv = await onServer(), first = Object.keys((JSON.parse(apiLog.find((t) => JSON.parse(t).ch)).ch || {}).recs || {}).length;
+    ok(Object.keys(srv.recs).length === total && Object.keys(srv.cats).length === 8 && srv.pet.name === 'Барсик', 'на сервере весь журнал, без пропусков и повторов');
+    ok(sent <= total + 700, 'досылается только остаток (ушло записей ' + sent + ')');
+    ok(apiLog.every((t) => Buffer.byteLength(t) < 200000), 'каждая часть небольшая');
+    const B = await open({});
+    ok(await B.page.evaluate((c) => Sync.join(c, true), half.code) === 'ok' && await same(A.page, B.page), 'второй телефон получил весь журнал');
+    apiLog.length = 0;
+    await B.page.evaluate(() => markDone('cat08'));
+    await B.page.waitForTimeout(2400);
+    const b1 = apiLog.map((t) => JSON.parse(t)).filter((b) => b.ch);
+    ok(await idle(B.page, 5000) && b1.length === 1 && Core_size(b1[0].ch) === 1, 'первая отметка после подключения — уходит одна запись, а не весь журнал');
+    // телефон с прежней версией: шлёт изменения одним куском и получает всё новое
+    const old = await A.page.evaluate(([c]) => api('/v1/sync', { v: 2, since: 1, ch: { cats: {}, visits: {}, recs: { oldphone01: { id: 'oldphone01', cat: 'cat08', date: '2026-12-18', time: '08:00', what: '', dose: '', note: '', u: Date.now() } } } }, c), [half.code]);
+    ok(old.ok && first + Object.keys(old.data.ch.recs).length === total + 2, 'телефон с прежней версией получает все части');
+    await A.page.evaluate(() => Sync.run()); await B.page.evaluate(() => Sync.run()); await A.page.waitForTimeout(700);
+    ok(await A.page.evaluate(() => !!DOC.recs.oldphone01) && await same(A.page, B.page), 'и его запись доходит до обоих, журналы совпадают');
+    await A.ctx.close(); await B.ctx.close();
+  }
+
   // ================= напоминания =================
   if (part('push', 'Напоминания')) {
     const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1';
@@ -830,6 +869,20 @@ if (!PART && !process.argv.includes('quick')) {
 
   // ================= без интернета =================
   if (part('off', 'Без интернета')) {
+    // копию приложения стёрли (версия 16): при открытии с интернетом докачивается сама
+    for (const what of ['page', 'all', 'icon']) {
+      const X = await open({ doc: demo(), sw: true });
+      const kept = () => X.page.evaluate(async () => (await (await caches.open('bkv-v3')).keys()).length);
+      await X.page.waitForFunction(() => navigator.serviceWorker.controller); await X.page.waitForTimeout(500);
+      const full = await kept();
+      await X.page.evaluate(async (w) => { if (w === 'all') await caches.delete('bkv-v3'); else await (await caches.open('bkv-v3')).delete(w === 'page' ? './' : 'icon-192.png'); }, what);
+      await X.page.reload(); await X.page.waitForTimeout(900);
+      const now = await kept();
+      await X.ctx.setOffline(true);
+      await X.page.reload().catch(() => {}); await X.page.waitForTimeout(400);
+      ok(full === 6 && now === 6 && await X.page.locator('#tabs').isVisible().catch(() => false), 'стёрли из копии: ' + what + ' — одно открытие с интернетом, и снова работает без него (файлов ' + now + ')');
+      await X.ctx.close();
+    }
     const { ctx, page } = await open({ doc: demo(), sw: true });
     await page.evaluate(() => navigator.serviceWorker.ready);
     await page.waitForTimeout(800);

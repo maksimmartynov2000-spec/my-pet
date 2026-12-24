@@ -152,6 +152,31 @@ async function api(path, body, code, method) {
   } finally { clearTimeout(tm); }
 }
 
+// Что ещё не отправлено — по порядку правок. Метка отправленного: pushed (время правки) и pushedKey (ключ записи, на которой
+// остановились, — у нескольких записей время бывает одно). Большой журнал уходит частями: сервер не берёт запрос больше 700 КБ,
+// а повтор после обрыва начинается с метки. Часть, дошедшая дважды, ничего не удваивает: записи объединяются по номеру.
+const CH_BYTES = 120000, CH_RECS = 600;
+const setMark = (u, key) => { store.set('pushed', u); if (key) store.set('pushedKey', key); else store.del('pushedKey'); };
+const afterMark = (x, u, key) => x.u > u || (x.u === u && !!key && x.key > key);
+function unsent() {
+  const u = store.get('pushed', 0), key = store.get('pushedKey', ''), out = [];
+  const add = (k, x) => { const it = { key: k, u: x.u || 0, x }; if (afterMark(it, u, key)) out.push(it); };
+  add('pet', DOC.pet); add('set', DOC.set);
+  for (const k of ['cats', 'recs', 'visits']) for (const [id, x] of Object.entries(DOC[k])) add(k + '/' + id, x);
+  return out.sort((a, b) => a.u - b.u || (a.key < b.key ? -1 : 1));
+}
+// первая часть неотправленного → {ch — что послать, last — последняя запись, если это ещё не всё}
+function nextPart() {
+  const list = unsent(), enc = new TextEncoder();
+  let n = 0, bytes = 0;
+  while (n < list.length && n < CH_RECS) {
+    bytes += enc.encode(JSON.stringify(list[n].x)).length + 30;
+    if (n && bytes > CH_BYTES) break;
+    n++;
+  }
+  return { ch: Core.pick(DOC, list.slice(0, n).map((x) => x.key)), last: n < list.length ? list[n - 1] : null };
+}
+
 const Sync = {
   state: 'idle', // idle | busy
   ok: null,      // true — последний обмен удался, false — нет связи, null — ещё не пробовали
@@ -174,26 +199,30 @@ const Sync = {
     const dirty = !!store.get('dirty', false);
     const sentAt = lastU;
     const body = { v: 2, since: store.get('seq', 0) };
-    if (dirty) body.ch = Core.since(DOC, store.get('pushed', 0));
+    const part = dirty ? nextPart() : null;
+    if (part) body.ch = part.ch;
     const res = await api('/v1/sync', body);
     Sync.state = 'idle';
     let changed = false;
     if (res.ok && typeof res.data.seq === 'number') {
       Sync.ok = true; Sync.at = Date.now(); Sync.lost = false;
       const meanwhile = lastU !== sentAt; // пока шёл обмен, здесь что-то изменили
+      if (part) { if (part.last) setMark(part.last.u, part.last.key); else setMark(sentAt); }
       let pushAll = false;
       if (res.data.ch) {
-        const part = Core.cleanPart(res.data.ch);
-        // весь журнал сервера: вдруг у нас есть то, чего там нет (подключились к журналу, сервер начал заново)
-        if (res.data.full) pushAll = Core.apply(Core.merge(Core.empty(), part), DOC).length > 0;
-        if (Core.apply(DOC, part).length) { IDX = Core.index(DOC); bumpU(); store.set('doc', DOC); changed = true; }
+        const got = Core.cleanPart(res.data.ch);
+        // весь журнал сервера: вдруг там нет того, что мы считаем отправленным (сервер начал заново), — отправим всё ещё раз
+        if (res.data.full) {
+          const u = store.get('pushed', 0), key = store.get('pushedKey', '');
+          pushAll = Core.apply(Core.merge(Core.empty(), got), DOC).some((k) => { const i = k.indexOf('/'), x = i < 0 ? DOC[k] : DOC[k.slice(0, i)][k.slice(i + 1)]; return !afterMark({ key: k, u: x.u || 0 }, u, key); });
+        }
+        if (Core.apply(DOC, got).length) { IDX = Core.index(DOC); bumpU(); store.set('doc', DOC); changed = true; }
       }
       store.set('seq', res.data.seq);
-      if (pushAll) store.set('pushed', 0);
-      else if (dirty) store.set('pushed', sentAt);
-      const left = meanwhile || pushAll;
+      if (pushAll) setMark(0);
+      const more = !!(part && part.last), left = meanwhile || pushAll || more;
       store.set('dirty', left);
-      if (left && (meanwhile || ++Sync.loops < 4)) Sync.again = true;
+      if (left && (meanwhile || more || ++Sync.loops < 4)) Sync.again = true;
       if (!left) Sync.loops = 0;
     } else {
       Sync.ok = res.status === 404 ? null : false;
@@ -208,7 +237,7 @@ const Sync = {
     if (famCode()) return true;
     const res = await api('/v1/new', { dev: DEV }, '');
     if (!res.ok || !res.data.code) return false;
-    store.set('fam', res.data.code); store.set('seq', 0); store.set('pushed', 0); store.set('dirty', true);
+    store.set('fam', res.data.code); store.set('seq', 0); setMark(0); store.set('dirty', true);
     await Sync.run();
     return true;
   },
@@ -221,7 +250,7 @@ const Sync = {
     if (remote.pet.name) { DOC.pet.u = 0; DOC.set.u = 0; } // кличка и пояс — из общего журнала
     DOC = replace ? remote : Core.merge(DOC, remote);
     IDX = Core.index(DOC); bumpU();
-    store.set('doc', DOC); store.set('fam', code); store.set('seq', res.data.seq); store.set('pushed', 0); store.set('started', true);
+    store.set('doc', DOC); store.set('fam', code); store.set('seq', res.data.seq); setMark(replace ? lastU : 0); store.set('started', true); // взяли журнал целиком — слать обратно нечего
     store.set('dirty', !replace);
     Sync.ok = true; Sync.at = Date.now(); Sync.lost = false;
     if (!replace) Sync.soon();
@@ -329,6 +358,6 @@ function importDoc(doc) {
   const pet = {}; // кличка на новом телефоне введена позже копии — день рождения и заметку всё равно берём из неё
   for (const f of ['name', 'birth', 'note']) if (!DOC.pet[f] && (was.pet[f] || doc.pet[f])) pet[f] = was.pet[f] || doc.pet[f];
   if (Object.keys(pet).length) DOC.pet = Object.assign({}, DOC.pet, pet, { u: stamp() });
-  store.set('pushed', 0); // записи из копии старые — без этого они не ушли бы на второй телефон
+  setMark(0); // записи из копии старые — без этого они не ушли бы на второй телефон
   commit();
 }
