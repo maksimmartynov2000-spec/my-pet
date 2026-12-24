@@ -247,7 +247,8 @@ function closeSheet(all) {
   if (sh.opts.onClose) sh.opts.onClose();
   if (!SHEETS.length) {
     document.documentElement.classList.remove('lock');
-    if (started() && DRAWN && DRAWN !== todayStr()) render(); // пока окно было открыто, наступил новый день
+    if (newDay) setTimeout(openToday, 60); // и человек вернулся в новые сутки
+    else if (started() && DRAWN && DRAWN !== todayStr()) render(); // пока окно было открыто, наступил новый день
     setTimeout(() => updTick(true), REDUCED() ? 50 : 400); // ждала новая версия — включится, когда окно уехало
   }
   if (all && SHEETS.length) closeSheet(true);
