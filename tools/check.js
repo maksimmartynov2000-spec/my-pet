@@ -702,6 +702,28 @@ if (!PART && !process.argv.includes('quick')) {
       await R.ctx.close();
     }
 
+    // календарь: лист целиком, а дни — только рядом с экраном; место под остальные — точно той же высоты
+    for (const [n, w, h] of SIZES.concat([['iphone15-land', 852, 393]])) for (const mode of ['m', 'y']) {
+      const K = await open({ doc: demo(), clock: true, w, h }), p = K.page;
+      await tab(p, 'cal'); if (mode === 'y') await tap(p, '[data-a="cal-mode"][data-id="y"]', 300);
+      const r = await p.evaluate(async (mode) => {
+        const secs = calSecs(), frame = () => new Promise((z) => requestAnimationFrame(() => requestAnimationFrame(z)));
+        const waits = secs.filter((s) => s.dataset.wait).length, hs = secs.map((s) => s.offsetHeight), H0 = document.documentElement.scrollHeight;
+        // листаем вверх и вниз рывками по две трети экрана: на экране нет пустых месяцев, а сам лист не сдвигается
+        let blank = 0, jump = 0;
+        for (const dir of [-1, 1]) for (let i = 0; i < 14; i++) {
+          const mark = calSecs().find((s) => s.getBoundingClientRect().bottom > innerHeight / 2), t0 = mark.getBoundingClientRect().top, y0 = scrollY, step = Math.max(-y0, dir * innerHeight * 0.66), from = CAL.from;
+          scrollBy(0, step); await frame();
+          if (calSecs().some((s) => { const b = s.getBoundingClientRect(); return s.dataset.wait && b.bottom > 0 && b.top < innerHeight; })) blank++;
+          if (from === CAL.from && Math.abs(mark.getBoundingClientRect().top - (t0 - (scrollY - y0))) > 1) jump++;
+        }
+        if (typeof calFill === 'function') calSecs().forEach(calFill);
+        return { waits, n: secs.length, same: secs.every((s, i) => s.offsetHeight === hs[i]), blank, jump, cells: mode === 'y' ? document.querySelectorAll('.md').length : document.querySelectorAll('[data-a="cal-day"]').length, days: calSecs().reduce((k, s) => k + (mode === 'y' ? Core.diff((+s.dataset.m.slice(0, 4) + 1) + '-01-01', s.dataset.m + '-01') : Core.diff(Core.addMonths(s.dataset.m + '-01', 1), s.dataset.m + '-01')), 0) };
+      }, mode);
+      ok((mode === 'y' ? r.waits >= 0 : r.waits > r.n / 2) && r.same && !r.blank && !r.jump && r.cells === r.days, n + ', календарь «' + (mode === 'y' ? 'Год' : 'Месяц') + '»: открывается без лишней работы, при прокрутке нет пустых месяцев и сдвигов ' + JSON.stringify(r));
+      await K.ctx.close();
+    }
+
     // лента фильтров «Истории»
     const H = await open({ doc: demo(), clock: true });
     await tab(H.page, 'hist');

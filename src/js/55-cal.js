@@ -5,7 +5,7 @@
 // касание месяца в виде «Год» — этот месяц в виде «Месяц». Лист дописывается сам: вниз — на год, вверх — на год.
 const monthStart = (ym) => ym + '-01';
 const monthShift = (ym, n) => Core.addMonths(monthStart(ym), n).slice(0, 7);
-const CAL = { from: '', to: '', jump: true, tops: [], raf: 0, away: null, w: 0, at: null }; // from/to — первый и последний месяц листа
+const CAL = { from: '', to: '', jump: true, tops: [], raf: 0, away: null, w: 0, at: null, idle: 0, moved: 0 }; // from/to — первый и последний месяц листа
 const CAL_BACK = 12, CAL_AHEAD = 18, CAL_MORE = 12;
 const calMin = () => monthShift(todayStr().slice(0, 7), -120); // не дальше 10 лет назад
 const calMode = () => (store.get('calmode', 'm') === 'y' ? 'y' : 'm');
@@ -41,53 +41,92 @@ function calPlan(d, m, today) {
   return { cls: ' plan' + (plan.every((x) => !x.real) ? ' soft' : ''), style: ' style="--c:' + (late ? COLOR.coral : markColor(plan[0].cat)) + '"' };
 }
 const lastOf = (ym) => Core.addDays(Core.addMonths(monthStart(ym), 1), -1);
+// Лист — целиком сразу, но дни рисуются только у месяцев рядом с экраном, у остальных — пустые строки точно той же высоты
+// (версия 16: с большой историей календарь открывался секунду). Прокрутили — calNear дорисовывает заранее, ничего не сдвигая.
+const CAL_ROW = '<span class="cd blank" style="grid-column:1/-1"><span class="n"></span><span class="dots"></span></span>';
+const CAL_ROW_Y = '<i style="grid-column:1/-1"></i>';
 // месяцы с fromM по toM включительно, крупно
 function calMonths(fromM, toM) {
-  const today = todayStr(), open = shownDay(), now = today.slice(0, 7);
-  const marks = Core.marks(DOC, IDX, monthStart(fromM), lastOf(toM), today);
+  const now = todayStr().slice(0, 7);
   let h = '';
   for (let ym = fromM; ym <= toM; ym = monthShift(ym, 1)) {
     const first = monthStart(ym), lead = Core.weekday(first), len = Core.diff(Core.addMonths(first, 1), first);
-    h += '<section class="cal-m" data-m="' + ym + '"><h2 class="cal-mh' + (ym === now ? ' cur' : '') + '">' + Core.MONTHS[+ym.slice(5) - 1]
-      + (ym.slice(0, 4) !== now.slice(0, 4) ? ' <small>' + ym.slice(0, 4) + '</small>' : '') + '</h2><div class="cal-g">';
-    for (let i = 0; i < lead; i++) h += '<span class="cd blank"></span>';
-    for (let i = 0; i < len; i++) {
-      const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today);
-      const cls = 'cd' + (d === today ? ' now' : '') + (d === open && d !== today ? ' sel' : '') + p.cls;
-      h += '<button type="button" class="' + cls + '" data-a="cal-day" data-d="' + d + '"' + p.style + ' aria-label="' + Core.dayMonth(d) + '"><span class="n">' + (i + 1) + '</span>' + dotsHtml(m) + '</button>';
-    }
-    h += '</div></section>';
+    h += '<section class="cal-m" data-wait="1" data-m="' + ym + '"><h2 class="cal-mh' + (ym === now ? ' cur' : '') + '">' + Core.MONTHS[+ym.slice(5) - 1]
+      + (ym.slice(0, 4) !== now.slice(0, 4) ? ' <small>' + ym.slice(0, 4) + '</small>' : '') + '</h2><div class="cal-g">' + CAL_ROW.repeat(Math.ceil((lead + len) / 7)) + '</div></section>';
+  }
+  return h;
+}
+// дни одного месяца
+function monthDays(ym) {
+  const today = todayStr(), open = shownDay(), first = monthStart(ym), lead = Core.weekday(first), last = lastOf(ym), len = Core.diff(last, first) + 1;
+  const marks = Core.marks(DOC, IDX, first, last, today);
+  let h = '';
+  for (let i = 0; i < lead; i++) h += '<span class="cd blank"></span>';
+  for (let i = 0; i < len; i++) {
+    const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today);
+    const cls = 'cd' + (d === today ? ' now' : '') + (d === open && d !== today ? ' sel' : '') + p.cls;
+    h += '<button type="button" class="' + cls + '" data-a="cal-day" data-d="' + d + '"' + p.style + ' aria-label="' + Core.dayMonth(d) + '"><span class="n">' + (i + 1) + '</span>' + dotsHtml(m) + '</button>';
   }
   return h;
 }
 // годы целиком: по 12 маленьких месяцев
 function calYears(fromM, toM) {
-  const today = todayStr(), now = today.slice(0, 7);
-  const marks = Core.marks(DOC, IDX, monthStart(fromM), lastOf(toM), today);
+  const now = todayStr().slice(0, 7);
   let h = '';
   for (let y = +fromM.slice(0, 4); y <= +toM.slice(0, 4); y++) {
-    h += '<section class="cal-y" data-m="' + y + '-01"><h2 class="cal-yh' + (y === +now.slice(0, 4) ? ' cur' : '') + '">' + y + '</h2><div class="cal-yg">';
+    h += '<section class="cal-y" data-wait="1" data-m="' + y + '-01"><h2 class="cal-yh' + (y === +now.slice(0, 4) ? ' cur' : '') + '">' + y + '</h2><div class="cal-yg">';
     for (let mo = 1; mo <= 12; mo++) {
-      const ym = y + '-' + String(mo).padStart(2, '0'), first = monthStart(ym), lead = Core.weekday(first), len = Core.diff(Core.addMonths(first, 1), first);
-      h += '<button type="button" class="ym' + (ym === now ? ' cur' : '') + '" data-a="cal-month" data-m="' + ym + '" aria-label="' + Core.MONTHS[mo - 1] + ' ' + y + '"><b>' + Core.MONTHS[mo - 1] + '</b><span class="mg">';
-      for (let i = 0; i < lead; i++) h += '<i></i>';
-      for (let i = 0; i < len; i++) {
-        const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today), dn = m && m.done.find((x) => !x.rec.skip);
-        h += '<i class="' + ('md' + (d === today ? ' now' : '') + p.cls + (dn ? ' done' : '')) + '"' + (p.style || (dn ? ' style="--c:' + markColor(dn.cat) + '"' : '')) + '>' + (i + 1) + '</i>';
-      }
-      for (let i = lead + len; i < 42; i++) h += '<i></i>'; // всегда 6 недель: месяцы одной высоты
-      h += '</span></button>';
+      const ym = y + '-' + String(mo).padStart(2, '0');
+      h += '<button type="button" class="ym' + (ym === now ? ' cur' : '') + '" data-a="cal-month" data-m="' + ym + '" aria-label="' + Core.MONTHS[mo - 1] + ' ' + y + '"><b>' + Core.MONTHS[mo - 1] + '</b><span class="mg">' + CAL_ROW_Y.repeat(6) + '</span></button>'; // всегда 6 недель: месяцы одной высоты
     }
     h += '</div></section>';
   }
   return h;
+}
+// числа 12 маленьких месяцев года y → [разметка каждого]
+function yearDays(y) {
+  const today = todayStr(), marks = Core.marks(DOC, IDX, y + '-01-01', y + '-12-31', today), out = [];
+  for (let mo = 1; mo <= 12; mo++) {
+    const first = y + '-' + String(mo).padStart(2, '0') + '-01', lead = Core.weekday(first), len = Core.diff(Core.addMonths(first, 1), first);
+    let h = '';
+    for (let i = 0; i < lead; i++) h += '<i></i>';
+    for (let i = 0; i < len; i++) {
+      const d = Core.addDays(first, i), m = marks[d], p = calPlan(d, m, today), dn = m && m.done.find((x) => !x.rec.skip);
+      h += '<i class="' + ('md' + (d === today ? ' now' : '') + p.cls + (dn ? ' done' : '')) + '"' + (p.style || (dn ? ' style="--c:' + markColor(dn.cat) + '"' : '')) + '>' + (i + 1) + '</i>';
+    }
+    for (let i = lead + len; i < 42; i++) h += '<i></i>';
+    out.push(h);
+  }
+  return out;
+}
+// нарисовать дни в куске листа (месяц или год), если их там ещё нет
+function calFill(sec) {
+  if (!sec.dataset.wait) return;
+  delete sec.dataset.wait;
+  if (sec.matches('.cal-m')) $('.cal-g', sec).innerHTML = monthDays(sec.dataset.m);
+  else { const all = yearDays(sec.dataset.m.slice(0, 4)); $$('.mg', sec).forEach((el, i) => { el.innerHTML = all[i]; }); }
+}
+// дни — у всего, что на экране и на экран выше и ниже; остальное, что недалеко, — потом, по куску, пока лист не трогают
+function calNear() {
+  const y = window.scrollY, H = window.innerHeight, far = calMode() === 'y' ? H : H * 1.2;
+  for (const t of CAL.tops) if (t[0] + t[2] > y - far && t[0] < y + H + far) calFill(t[3]);
+  CAL.moved = Date.now();
+  if (!CAL.idle) CAL.idle = setTimeout(calIdle, 400);
+}
+function calIdle() {
+  CAL.idle = 0;
+  if (TAB !== 'cal') return;
+  if (Date.now() - CAL.moved < 350) { CAL.idle = setTimeout(calIdle, 200); return; }
+  const y = window.scrollY, H = window.innerHeight, gap = (t) => (t[0] > y ? t[0] - y - H : y - t[0] - t[2]);
+  const next = CAL.tops.filter((t) => t[3].dataset.wait && gap(t) < H * 6).sort((a, b) => gap(a) - gap(b))[0];
+  if (next) { calFill(next[3]); CAL.idle = setTimeout(calIdle, 60); }
 }
 
 // где на странице начинается кусок (с поправкой на закреплённую шапку)
 const calHeadH = () => { const hd = $('.cal-head'); return hd ? hd.offsetHeight : 0; };
 const calTopOf = (sec) => sec.getBoundingClientRect().top + window.scrollY - calHeadH() + 2;
 const calSecs = () => [...document.querySelectorAll('.cal-m, .cal-y')];
-function calMeasure() { CAL.w = window.innerWidth; CAL.tops = calSecs().map((s) => [calTopOf(s), s.dataset.m, s.offsetHeight]); }
+function calMeasure() { CAL.w = window.innerWidth; CAL.tops = calSecs().map((s) => [calTopOf(s), s.dataset.m, s.offsetHeight, s]); }
 // какой месяц сейчас сверху; виден ли сегодняшний — если нет, появляется «К сегодняшнему дню»
 function calTrack() {
   CAL.raf = 0;
@@ -109,6 +148,7 @@ function calTrack() {
     if (b) { b.classList.toggle('on', !!away); b.classList.toggle('up', away === 1); b.tabIndex = away ? 0 : -1; b.setAttribute('aria-hidden', away ? 'false' : 'true'); }
   }
   calGrow();
+  calNear();
 }
 // Экран повернули — месяцы стали другой высоты: возвращаемся к тому же месяцу и тому же месту в нём.
 function calKeep() {
